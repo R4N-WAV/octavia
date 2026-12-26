@@ -13,7 +13,7 @@ public:
 	float Canal(double X, double Y) const { return Sample(Cd, X, Y) * 100.f; }    // negative over water
 	static FVector ToWorld(double E, double N, double Z) { return FVector(E * 100, -N * 100, Z * 100); }
 	FVector RandomStreetPoint(FRandomStream& R, float MaxRank = 3) const;
-	TArray<FOctRoute> Routes; TArray<FOctSpot> Nooks, Lamps; TArray<FVector> Smoke, CanalPath; TMap<FString, FVector4> Rooms; TMap<FString, FVector> Landmarks;
+	TArray<FOctRoute> Routes; TArray<FOctSpot> Nooks, Lamps; TArray<FVector> Smoke, CanalPath; TMap<FString, FVector4> Rooms; TMap<FString, FVector> Landmarks; TMap<FString, FVector> RoomSize, LandmarkSize; // half width, half depth, yaw
 	TMap<FString, TArray<FTransform>> Instances;
 	/** street graph: every route point, joined where streets meet */
 	TArray<FVector> Node; TArray<TArray<int32>> Edge; TArray<uint8> NodeRank;
