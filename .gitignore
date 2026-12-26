@@ -4,3 +4,6 @@ Saved/
 DerivedDataCache/
 .vs/
 *.sln
+.cache/
+__pycache__/
+*.pyc
