@@ -5,6 +5,7 @@
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
+#include "OctLives.h"
 #include "OctGame.generated.h"
 
 /** A cape of real cloth: a sheet of linked points pinned at the shoulders, moved by gravity, wind, water and her own body. */
@@ -44,7 +45,7 @@ public:
 	UPROPERTY() TObjectPtr<UAnimSequence> MoveA; UPROPERTY() TObjectPtr<UAnimSequence> RestA; UPROPERTY() TObjectPtr<UAnimSequence> WaveA; UPROPERTY() TObjectPtr<UAnimSequence> Now;
 	bool bReal = false; FString Name, Kind; int32 Mode = 0; // 0 stay, 1 walk streets, 2 fly, 3 swim, 4 wander
 	TArray<int32> Path; int32 At = 0; float Speed = 120, Pause = 0, Greeting = 0, Phase = 0, Radius = 1000, Height = 1500, Lift = 0, Side = 0, Pace = 0, GreetYaw = 0; bool bTurnBack = false; FVector PaceWas = FVector::ZeroVector; FVector Home = FVector::ZeroVector, Goal = FVector::ZeroVector; FRotator RestRot = FRotator::ZeroRotator;
-	struct FStop { float Hour; FVector Pos; float Yaw; FString Anim; bool bInside; }; TArray<FStop> Day; int32 Stop = -1; TArray<FVector> Way; int32 WayAt = 0; void Routine(float Dt); void WalkTo(const FVector& P); UPROPERTY() TMap<FString, TObjectPtr<UAnimSequence>> Acts; float Turn = 0, Stuck = 0; FVector Was = FVector::ZeroVector;
+	int32 Who = -1; void Routine(); UPROPERTY() TMap<FString, TObjectPtr<UAnimSequence>> Acts; // Who: place in AOctDirector::Lives, which plans and walks the townsfolk
 };
 
 UCLASS() class AOctDirector : public AActor
@@ -72,6 +73,7 @@ private:
 	void Loop(const FString& N, float Vol, const FVector* P = nullptr, float Falloff = 2500);
 	void Lights(); void Props(); void People();
 public:
+	OctLives::FTown Lives;
 	struct FDoor { FVector Pos; FVector Out; float W, D; }; TArray<FDoor> Doors; struct FScan { FString Path; FVector Lo, Hi; }; TMap<FString, FScan> Scans; int32 InHouse = -1; float Swap = -1; int32 SwapTo = -1; FVector RoomDoor = FVector::ZeroVector; UPROPERTY() TArray<TObjectPtr<AActor>> RoomA; UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> Flames; void LoadHouses(); void BuildRoom(int32 I); void House(float Dt); int32 DoorAt(const FVector& P) const;
 };
 

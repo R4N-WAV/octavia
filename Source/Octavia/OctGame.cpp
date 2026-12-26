@@ -200,38 +200,24 @@ void AOctLife::Play(UAnimSequence* A, bool bLoop) { if (!A || A == Now) return; 
 /** Ground speed at which each walk clip's feet do not slide. People: the pace this game was tuned to. Cat, dog, deer: leg length and swing in Tools/art/animals.py; rabbit: judged by eye from its hop. */
 static float Natural(const FString& Kind) { return Kind == TEXT("Person") ? 150 : Kind == TEXT("Cat") ? 28 : Kind == TEXT("Dog") ? 80 : Kind == TEXT("Deer") ? 88 : Kind == TEXT("Rabbit") ? 75 : 0; }
 void AOctLife::Greet(const FVector& From) { Greeting = 3.2f; RestRot = GetActorRotation(); GreetYaw = (From - GetActorLocation()).Rotation().Yaw; bTurnBack = Mode == 0; Now = nullptr; Play(WaveA, false); }
-void AOctLife::WalkTo(const FVector& Dst)
+/** Show what this person is doing. Where they go and why is worked out in OctLives.cpp. */
+void AOctLife::Routine()
 {
-	FOctTown& T = FOctTown::Get(); const FVector P = GetActorLocation(); const TArray<int32> I = T.Path(T.Nearest(P), T.Nearest(Dst)); TArray<FVector> Raw; for (int32 i : I) if (!Raw.Num() || FVector::Dist2D(Raw.Last(), T.Node[i]) > 140) Raw.Add(T.Node[i]);
-	for (int32 k = 0; k < 2; ++k) { TArray<FVector> S = Raw; for (int32 i = 1; i + 1 < Raw.Num(); ++i) S[i] = (Raw[i - 1] + Raw[i] * 2 + Raw[i + 1]) * .25; Raw = S; }
-	Way.Reset(); WayAt = 0; for (int32 i = 0; i < Raw.Num(); ++i) { const FVector D = (Raw[FMath::Min(i + 1, Raw.Num() - 1)] - Raw[FMath::Max(i - 1, 0)]).GetSafeNormal2D(); FVector Q = Raw[i] + FVector(-D.Y, D.X, 0) * Side; if (T.Street(Q.X, Q.Y) > -45) Q = Raw[i]; Way.Add(Q); } Way.Add(Dst); Stuck = 0;
-}
-void AOctLife::Routine(float Dt)
-{
-	AOctDirector* D = Dir(this); if (!D || !Day.Num()) return; int32 S = Day.Num() - 1; for (int32 i = 0; i < Day.Num(); ++i) if (D->Hour >= Day[i].Hour) S = i; const FStop& G = Day[S];
-	if (S != Stop) { const bool bFirst = Stop < 0; Stop = S; SetActorHiddenInGame(false); if (bFirst) { SetActorLocation(G.Pos); Way.Reset(); } else WalkTo(G.Pos); }
-	const FVector P = GetActorLocation();
-	if (WayAt >= Way.Num())
-	{
-		SetActorHiddenInGame(G.bInside); if (G.bInside) return; UAnimSequence* A = nullptr; if (auto* F = Acts.Find(G.Anim)) A = *F; Play(A ? A : RestA.Get(), true); FRotator R = GetActorRotation(); R.Yaw = FMath::FixedTurn(R.Yaw, G.Yaw, 160 * Dt); SetActorRotation(R); return;
-	}
-	APawn* Pl = UGameplayStatics::GetPlayerPawn(this, 0); const FVector H = Pl ? Pl->GetActorLocation() : FVector(1e7); FVector To = Way[WayAt] - P; const FVector Ft = GetActorForwardVector();
-	bool bBlock = FVector::Dist2D(P, H) < 105 && ((H - P).GetSafeNormal2D() | Ft) > .35; for (AOctLife* O : D->Life) if (!bBlock && O != this && O->Kind == TEXT("Person") && !O->IsHidden() && GetUniqueID() > O->GetUniqueID() && FVector::Dist2D(P, O->GetActorLocation()) < 75 && ((O->GetActorLocation() - P).GetSafeNormal2D() | Ft) > .5) bBlock = Stuck < 2.5f;
-	if (bBlock) { Stuck += Dt; Turn = 0; Play(RestA, true); return; } Stuck = FMath::Max(0.f, Stuck - Dt * .3f);
-	while (To.Size2D() < 70 && WayAt + 1 < Way.Num()) To = Way[++WayAt] - P; if (To.Size2D() < 12) { ++WayAt; return; }
-	FRotator R = GetActorRotation(); const float Want = To.Rotation().Yaw, Off = FMath::Abs(FMath::FindDeltaAngleDegrees(R.Yaw, Want)); R.Yaw = FMath::FixedTurn(R.Yaw, Want, (90 + Off * 2.2f) * Dt); SetActorRotation(R); Turn = FMath::FInterpTo(Turn, Off > 80 ? .15f : 1.f, Dt, 5);
-	const float Step = FMath::Min(Speed * Turn * Dt, (float)To.Size2D()); FVector N = P + (Off < 35 ? FRotator(0, R.Yaw, 0).Vector() : To.GetSafeNormal2D()) * Step; N.Z = FMath::FInterpTo(P.Z, FMath::Lerp(P.Z, Way[WayAt].Z, FMath::Clamp(Step / FMath::Max(1.f, (float)To.Size2D()), 0.f, 1.f)), 1, 1); SetActorLocation(N); Play(MoveA, true);
+	AOctDirector* D = Dir(this); if (!D || Who < 0 || Who >= (int32)D->Lives.P.size()) return; OctLives::FPerson& Q = D->Lives.P[Who]; Q.bHold = false;
+	SetActorHiddenInGame(Q.bHidden); SetActorLocationAndRotation(FVector(Q.Pos.X, Q.Pos.Y, Q.Pos.Z), FRotator(0, Q.Yaw, 0)); if (Q.bHidden) return;
+	static const TCHAR* Names[] = { TEXT(""), TEXT(""), TEXT("Wave"), TEXT("TalkA"), TEXT("TalkB"), TEXT("Drink"), TEXT("Sweep"), TEXT("WarmHands") }; // same order as OctLives::EAct
+	UAnimSequence* A = Q.Act == OctLives::EAct::Walk ? MoveA.Get() : RestA.Get(); if (auto* F = Acts.Find(Names[(int32)Q.Act])) if (*F) A = *F; Play(A, true);
 }
 void AOctLife::NewPath() { FOctTown& T = FOctTown::Get(); const int32 A = Path.Num() ? Path.Last() : T.Nearest(GetActorLocation()); for (int32 k = 0; k < 6; ++k) { Path = T.Path(A, FMath::RandRange(0, T.Node.Num() - 1)); if (Path.Num() > 4) break; } At = 0; if (!Path.Num()) Path.Add(A); }
 void AOctLife::Tick(float Dt)
 {
 	Super::Tick(Dt); Phase += Dt; FOctTown& T = FOctTown::Get();
 	{ const FVector Here = GetActorLocation(); Pace = FMath::FInterpTo(Pace, (float)FMath::Min(FVector::Dist2D(Here, PaceWas) / FMath::Max(Dt, .001f), 400.), Dt, 8.f); PaceWas = Here; if (UOctAnim* I = Cast<UOctAnim>(Mesh->GetAnimInstance())) I->Rate = Now == MoveA ? OctClipRate(Pace, Natural(Kind)) : 1.f; } // feet keep step with the real ground speed
-	if (Greeting > 0 || bTurnBack) { FRotator R = GetActorRotation(); R.Yaw = FMath::FixedTurn(R.Yaw, Greeting > 0 ? GreetYaw : RestRot.Yaw, 260 * Dt); SetActorRotation(R); }
+	if (Greeting > 0 || bTurnBack) { FRotator R = GetActorRotation(); R.Yaw = FMath::FixedTurn(R.Yaw, Greeting > 0 ? GreetYaw : RestRot.Yaw, 260 * Dt); SetActorRotation(R); if (AOctDirector* D = Dir(this)) if (Who >= 0 && Who < (int32)D->Lives.P.size()) { D->Lives.P[Who].bHold = Greeting > 0; D->Lives.P[Who].Yaw = R.Yaw; } }
 	if (Greeting > 0) { Greeting -= Dt; if (Greeting <= 0) Play(RestA, true); return; }
 	if (bTurnBack && FMath::Abs(FMath::FindDeltaAngleDegrees(GetActorRotation().Yaw, RestRot.Yaw)) < 1) bTurnBack = false;
 	APawn* Pl = UGameplayStatics::GetPlayerPawn(this, 0); const FVector P = GetActorLocation(); const FVector H = Pl ? Pl->GetActorLocation() : FVector(1e7);
-	if (Mode == 1) Routine(Dt);
+	if (Mode == 1) Routine();
 	else if (Mode == 2)
 	{
 		AOctDirector* D = Dir(this); Lift = FMath::FInterpTo(Lift, D && D->Awake > .4f ? 700.f : 0.f, Dt, .5f); const float A = Phase * Speed / Radius; const FVector N = Home + FVector(FMath::Cos(A) * Radius, FMath::Sin(A) * Radius * .8f, Height + Lift + 140 * FMath::Sin(A * 2.3f + Side)); SetActorRotation(FRotator(0, (N - P).Rotation().Yaw, 12)); SetActorLocation(N);
@@ -281,7 +267,7 @@ void AOctDirector::Lights()
 void AOctDirector::Props()
 {
 	FOctTown& T = FOctTown::Get(); const TSet<FString> Loose = { TEXT("Barrel"), TEXT("Pot"), TEXT("FruitCrate") }, Solid = { TEXT("Crates"), TEXT("Barrels"), TEXT("Sacks"), TEXT("Stall_Bread"), TEXT("Stall_Fruit"), TEXT("Stall_Pottery"), TEXT("Well"), TEXT("Table"), TEXT("Bench"), TEXT("HandCart"), TEXT("Nook") };
-	auto Box = [&](const FTransform& X, const FBox& B, float Thin) { auto* C = NewObject<UBoxComponent>(this); C->SetupAttachment(RootComponent); FVector E = B.GetExtent(); if (Thin > 0) E.X = E.Y = Thin; C->SetBoxExtent(E); C->SetWorldTransform(FTransform(X.GetRotation(), X.TransformPosition(Thin > 0 ? FVector(0, 0, B.GetCenter().Z) : B.GetCenter()), X.GetScale3D())); C->SetCollisionProfileName(TEXT("BlockAll")); if (Thin > 0) C->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore); C->RegisterComponent(); };
+	auto Box = [&](const FTransform& X, const FBox& B, float Thin) { auto* C = NewObject<UBoxComponent>(this); C->SetupAttachment(RootComponent); FVector E = B.GetExtent(); if (Thin > 0) E.X = E.Y = Thin; { const FVector At = X.TransformPosition(Thin > 0 ? FVector::ZeroVector : B.GetCenter()); Lives.W.Solids.push_back({ At.X, At.Y, X.Rotator().Yaw, E.X * X.GetScale3D().X, E.Y * X.GetScale3D().Y }); } C->SetBoxExtent(E); C->SetWorldTransform(FTransform(X.GetRotation(), X.TransformPosition(Thin > 0 ? FVector(0, 0, B.GetCenter().Z) : B.GetCenter()), X.GetScale3D())); C->SetCollisionProfileName(TEXT("BlockAll")); if (Thin > 0) C->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore); C->RegisterComponent(); };
 	// what stands at body height, where the whole mesh is wider than that: awnings and cart shafts must not push people away. Engine space, front +Y. Tools/check/walls.py reads this table.
 	const TMap<FString, TArray<FBox>> Body = {
 		{ TEXT("Stall_Bread"), { FBox(FVector(-130, -22, 0), FVector(130, 87, 212)), FBox(FVector(-130, -87, 0), FVector(-114, -71, 250)), FBox(FVector(114, -87, 0), FVector(130, -71, 250)) } },
@@ -310,18 +296,18 @@ void AOctDirector::People()
 	auto Mk = [&](const FVector& P, float Yaw, int32 Mode) { AOctLife* L = GetWorld()->SpawnActor<AOctLife>(P, FRotator(0, Yaw, 0)); L->Mode = Mode; L->Home = P; L->Goal = P; Life.Add(L); return L; };
 	auto Person = [&](int32 k, const FVector& P, float Yaw, int32 Mode, const FString& Rest) { AOctLife* L = Mk(P, Yaw, Mode); L->Name = Who[k % 8]; L->Kind = TEXT("Person"); L->WaveA = Ld<UAnimSequence>(GP + TEXT("Wave")); L->Setup(GA + TEXT("People/SK_") + L->Name, MA + TEXT("Walk/MF_Unarmed_Walk_Fwd"), Rest, 135, -90); if (Embody(L, L->Mesh, L->Name, GA + TEXT("People/SK_") + L->Name + TEXT("Dress"), false)) { L->bReal = true; UAnimSequence* N0 = L->Now; L->Now = nullptr; L->Play(N0, true); } L->Mesh->SetCullDistance(12000); if (Mode == 0 && !L->bReal) Hair(L, L->Mesh, L->Name); L->Side = Rnd(-120, 120); return L; };
 	FRandomStream R(7); auto Gnd = [&](FVector P) { P.Z = T.Ground(P.X, P.Y); return P; };
-	const FVector4 MkR = T.Rooms.FindRef(TEXT("market")), BlR = T.Rooms.FindRef(TEXT("bell")), YdR = T.Rooms.FindRef(TEXT("yard")), LdR = T.Rooms.FindRef(TEXT("landing")), MlR = T.Rooms.FindRef(TEXT("millyard")); auto Rm = [](const FVector4& Q) { return FVector(Q.X, Q.Y, Q.Z); };
-	TArray<TPair<FVector, float>> Seats; for (auto& N : T.Nooks) Seats.Add({ N.Pos, (float)N.Dir.Rotation().Yaw }); TArray<TPair<FVector, float>> Stalls; for (const TCHAR* K : { TEXT("Stall_Bread"), TEXT("Stall_Fruit"), TEXT("Stall_Pottery") }) if (auto* A = T.Instances.Find(K)) for (auto& X : *A) for (float s : { 1.f, -1.f }) { const FVector P = X.TransformPosition(FVector(0, 190 * s, 0)); if (T.Street(P.X, P.Y) < -20) { Stalls.Add({ Gnd(P), (float)(X.GetLocation() - P).Rotation().Yaw }); break; } }
-	const TCHAR* Kinds[] = { TEXT("Wave"), TEXT("TalkA"), TEXT("TalkB"), TEXT("Drink"), TEXT("Sweep"), TEXT("WarmHands") };
-	const int32 Crowd = 46; for (int32 i = 0; i < Crowd; ++i)
+	// tell the townsfolk code about the town: the same facts Tools/check/lives.py gives it
+	OctLives::FWorld& W = Lives.W; auto V = [](const FVector& P) { return OctLives::FVec{ P.X, P.Y, P.Z }; }; auto Room = [&](const TCHAR* K) { const FVector4 Q = T.Rooms.FindRef(K); const FVector S = T.RoomSize.FindRef(K); return OctLives::FPlace{ { Q.X, Q.Y, Q.Z }, S.X, S.Y, S.Z }; };
+	for (int32 i = 0; i < T.Node.Num(); ++i) { W.Node.push_back(V(T.Node[i])); W.Rank.push_back(T.NodeRank[i]); W.Edge.push_back({}); for (int32 k : T.Edge[i]) W.Edge.back().push_back(k); }
+	for (const FDoor& D : Doors) W.Doors.push_back({ V(D.Pos), V(D.Out) }); for (auto& N : T.Nooks) W.Seats.push_back({ V(N.Pos), 0, 0, N.Dir.Rotation().Yaw });
+	for (const TCHAR* K : { TEXT("Stall_Bread"), TEXT("Stall_Fruit"), TEXT("Stall_Pottery") }) if (auto* A = T.Instances.Find(K)) for (auto& X : *A) W.Stalls.push_back({ V(X.TransformPosition(FVector(0, -75, 0))), 0, 0, X.Rotator().Yaw + 90 }); // behind the counter, facing the customers
+	for (auto& KV : T.LandmarkSize) if (KV.Key != TEXT("Market Hall") && KV.Key != TEXT("Gatehouse")) { const FVector P = T.Landmarks.FindRef(KV.Key); W.Solids.push_back({ P.X, P.Y, KV.Value.Z, KV.Value.X, KV.Value.Y }); }
+	W.Heart = V(T.Heart); W.Market = Room(TEXT("market")); W.Bell = Room(TEXT("bell")); W.Yard = Room(TEXT("yard")); W.Landing = Room(TEXT("landing")); W.Mill = Room(TEXT("millyard")); W.Outlook = Room(TEXT("outlook"));
+	W.Inn = V(T.Landmarks.FindRef(TEXT("Inn"))); W.Bakery = V(T.Landmarks.FindRef(TEXT("Bakery"))); W.DyeHouse = V(T.Landmarks.FindRef(TEXT("Dye House"))); W.WaterMill = V(T.Landmarks.FindRef(TEXT("Watermill"))); W.Well = { W.Yard.Pos.X + 260, W.Yard.Pos.Y - 120, 0 };
+	W.Street = [](double X, double Y) { return (double)FOctTown::Get().Street(X, Y); }; W.Ground = [](double X, double Y) { return (double)FOctTown::Get().Ground(X, Y); }; W.Prepare(); Lives.Start(46, FMath::Rand());
+	for (int32 i = 0; i < (int32)Lives.P.size(); ++i)
 	{
-		const int32 w = i % 8; const FVector Home = T.RandomStreetPoint(R, 3); AOctLife* L = Person(w, Home, R.FRandRange(0, 360), 1, MA + TEXT("MM_Idle")); L->Side = R.FRandRange(35, 105) * (R.FRand() < .8f ? 1 : -1); L->Speed = Who[w] == FString(TEXT("Elder")) ? 88 : R.FRandRange(118, 152); for (const TCHAR* K : Kinds) L->Acts.Add(K, Ld<UAnimSequence>(GP + K));
-		auto Add = [&](float H, FVector P, float Yaw, const TCHAR* A, bool bIn = false) { P += FVector(R.FRandRange(-55, 55), R.FRandRange(-55, 55), 0); L->Day.Add({ H, Gnd(P), Yaw, A, bIn }); }; auto Face = [](const FVector& A, const FVector& B) { return (float)(B - A).Rotation().Yaw; };
-		const float Rise = R.FRandRange(5.6f, 7.8f); L->Day.Add({ 0, Home, 0, TEXT(""), true }); Add(Rise, Home, R.FRandRange(0, 360), TEXT("Sweep"));
-		FVector Work; float WY = 0; const TCHAR* WA = TEXT("TalkB"); switch (w) { case 0: case 3: { auto& Q = Stalls[(i / 4) % FMath::Max(1, Stalls.Num())]; Work = Q.Key; WY = Q.Value; break; } case 2: Work = Rm(LdR) + FVector(R.FRandRange(-260, 260), R.FRandRange(-180, 180), 0); WY = 90; WA = TEXT("Drink"); break; case 5: { Work = T.RandomStreetPoint(R, 3); WA = TEXT("Sweep"); break; } case 6: Work = Rm(YdR) + FVector(R.FRandRange(-350, 350), R.FRandRange(-250, 250), 0); WA = TEXT("Sweep"); break; case 1: Work = Rm(MlR) + FVector(R.FRandRange(-250, 250), R.FRandRange(-200, 200), 0); WA = TEXT("TalkA"); break; default: Work = Rm(BlR) + FVector(R.FRandRange(-350, 350), R.FRandRange(-260, 260), 0); WA = TEXT("TalkA"); }
-		Add(Rise + 1.1f, Work, WY, WA); const FVector Mk2 = Rm(MkR) + FVector(R.FRandRange(-500, 500), R.FRandRange(-330, 330), 0); Add(12 + R.FRandRange(-.4f, .6f), Mk2, R.FRandRange(0, 360), i % 2 ? TEXT("TalkA") : TEXT("Drink")); Add(13.6f + R.FRandRange(0, .5f), Work, WY, WA);
-		const float Ev = R.FRandRange(16.6f, 18.4f); const int32 g = i % 5; if (g < 2) { const float A = R.FRandRange(0, 360); const FVector P = T.Heart + FRotator(0, A, 0).Vector() * R.FRandRange(520, 780); Add(Ev, P, Face(P, T.Heart), g ? TEXT("TalkB") : TEXT("WarmHands")); } else if (g == 2) { Add(Ev, Mk2, R.FRandRange(0, 360), TEXT("TalkB")); } else if (g == 3 && Seats.Num()) { auto& Q = Seats[i % Seats.Num()]; Add(Ev, Q.Key, Q.Value, TEXT("Drink")); } else { Add(Ev, T.RandomStreetPoint(R, 1), R.FRandRange(0, 360), TEXT("")); Add(Ev + .8f, T.RandomStreetPoint(R, 1), 0, TEXT("")); Add(Ev + 1.6f, T.RandomStreetPoint(R, 1), 0, TEXT("TalkA")); }
-		Add(R.FRandRange(19.6f, 21.f), Rm(i % 2 ? MkR : BlR) + FVector(R.FRandRange(-450, 450), R.FRandRange(-300, 300), 0), R.FRandRange(0, 360), i % 3 ? TEXT("Drink") : TEXT("TalkA")); Add(R.FRandRange(22.f, 23.6f), Home, 0, TEXT(""), true);
+		AOctLife* L = Person(i % 8, Gnd(FVector(Lives.P[i].Day.empty() ? T.Heart.X + 700 : Lives.P[i].Day[0].Pos.X, Lives.P[i].Day.empty() ? T.Heart.Y : Lives.P[i].Day[0].Pos.Y, 0)), 0, 1, MA + TEXT("MM_Idle")); L->Who = i; L->Speed = (float)Lives.P[i].Speed; for (const TCHAR* K : { TEXT("Wave"), TEXT("TalkA"), TEXT("TalkB"), TEXT("Drink"), TEXT("Sweep"), TEXT("WarmHands") }) L->Acts.Add(K, Ld<UAnimSequence>(GP + K));
 	}
 	auto Beast = [&](const FString& N, const FVector& P, int32 Mode, const FString& Mv, const FString& Rs, float Sp, float Rad) { FVector Q = P; if (Mode == 4) Q.Z = T.Ground(P.X, P.Y); AOctLife* L = Mk(Q, FMath::FRand() * 360, Mode); L->Kind = L->Name = N; const FString D = GA + TEXT("Animals/") + N + TEXT("/"); L->Setup(D + TEXT("SK_") + N, D + TEXT("AN_") + N + TEXT("_") + Mv, D + TEXT("AN_") + N + TEXT("_") + Rs, Sp, -90); L->Radius = Rad; L->Side = FMath::FRand() * 6; L->Mesh->SetCullDistance(Mode == 2 ? 40000 : 7000); return L; };
 	for (int32 i = 0; i < 11; ++i) Beast(i % 2 ? TEXT("Dog") : TEXT("Cat"), T.RandomStreetPoint(R, 1), 4, TEXT("Walk"), TEXT("Idle"), i % 2 ? 75 : 52, 700);
@@ -355,7 +341,7 @@ void AOctDirector::Build()
 }
 void AOctDirector::Interact(AOctHero* H)
 {
-	FOctTown& T = FOctTown::Get(); const FVector P = H->GetActorLocation(); AOctLife* Best = nullptr; float D = 230; for (AOctLife* L : Life) { const float d = FVector::Dist(L->GetActorLocation(), P - FVector(0, 0, 86)); if (L->Mode != 2 && L->Mode != 3 && d < D) { D = d; Best = L; } }
+	FOctTown& T = FOctTown::Get(); const FVector P = H->GetActorLocation(); AOctLife* Best = nullptr; float D = 230; for (AOctLife* L : Life) { const float d = FVector::Dist(L->GetActorLocation(), P - FVector(0, 0, 86)); if (!L->IsHidden() && L->Mode != 2 && L->Mode != 3 && d < D) { D = d; Best = L; } }
 	auto Act = [&](const TCHAR* G) { if (UAnimSequence* A = Ld<UAnimSequence>(GA + TEXT("Gestures/AN_P_") + G)) if (UAnimInstance* I = H->GetMesh()->GetAnimInstance()) I->PlaySlotAnimationAsDynamicMontage(A, TEXT("DefaultSlot"), .25f, .3f); };
 	if (Best && Best->Kind == TEXT("Person"))
 	{
@@ -400,7 +386,7 @@ void AOctDirector::Drip(const FVector& P, float Dt, bool bEmit)
 }
 FString AOctDirector::Prompt(AOctHero* H) const
 {
-	const FVector P = H->GetActorLocation(); for (AOctLife* L : Life) if (L->Mode != 2 && L->Mode != 3 && L->Greeting <= 0 && FVector::Dist(L->GetActorLocation(), P - FVector(0, 0, 86)) < 230) { if (L->Kind == TEXT("Person")) return TEXT("E   Greet the ") + L->Name.ToLower(); if (L->Kind == TEXT("Cat") || L->Kind == TEXT("Dog")) return TEXT("E   Pet the ") + L->Kind.ToLower(); }
+	const FVector P = H->GetActorLocation(); for (AOctLife* L : Life) if (!L->IsHidden() && L->Mode != 2 && L->Mode != 3 && L->Greeting <= 0 && FVector::Dist(L->GetActorLocation(), P - FVector(0, 0, 86)) < 230) { if (L->Kind == TEXT("Person")) return TEXT("E   Greet the ") + L->Name.ToLower(); if (L->Kind == TEXT("Cat") || L->Kind == TEXT("Dog")) return TEXT("E   Pet the ") + L->Kind.ToLower(); }
 	if (VoidState == 0 && Swap < 0) { if (InHouse >= 0) { if (FVector::Dist2D(P, RoomDoor) < 120) return TEXT("E   Leave"); return FString(); } if (DoorAt(P) >= 0) return TEXT("E   Enter"); }
 	if (VoidState == 2) return Void > 3 ? FString(TEXT("Hold E   Return")) : FString(); return VoidState == 0 && FVector::Dist2D(P, FOctTown::Get().Heart) < 520 ? TEXT("E   Touch the Heart") : FString();
 }
@@ -408,7 +394,7 @@ void AOctDirector::Tick(float Dt)
 {
 	Super::Tick(Dt); Clock += Dt; LineT -= Dt; FOctTown& T = FOctTown::Get(); APawn* P = UGameplayStatics::GetPlayerPawn(this, 0); const FVector H = P ? P->GetActorLocation() : T.Heart;
 	BeatT += Dt; if (BeatT > 1.9f) { BeatT = 0; Say(TEXT("Heartbeat"), T.Heart + FVector(0, 0, 200), .8f); } const float Beat = FMath::Exp(-FMath::Square((BeatT - .12f) / .10f)) + .65f * FMath::Exp(-FMath::Square((BeatT - .46f) / .13f));
-	Reality(Dt); DayNight(Dt); House(Dt);
+	Reality(Dt); DayNight(Dt); House(Dt); { const OctLives::FVec Me{ H.X, H.Y, H.Z }; Lives.Step(FMath::Min(Dt, .1f), Hour, P && InHouse < 0 && VoidState == 0 ? &Me : nullptr); }
 	if (Drops) { TArray<FTransform> X; X.Init(FTransform(FQuat::Identity, FVector(0, 0, -90000), FVector(.001)), 170); for (int32 i = DropP.Num() - 1; i >= 0; --i) { FVector4& D = DropP[i]; const bool bBub = D.W < 0; DropV[i].Z += (bBub ? 60 : -980) * Dt; if (bBub) DropV[i].Z = FMath::Min(DropV[i].Z, 90.); D.X += DropV[i].X * Dt; D.Y += DropV[i].Y * Dt; D.Z += DropV[i].Z * Dt; D.W += bBub ? Dt : -Dt; if ((bBub && (D.W >= 0 || D.Z > -156)) || (!bBub && D.W <= 0)) { DropP.RemoveAt(i); DropV.RemoveAt(i); } } for (int32 i = 0; i < FMath::Min(DropP.Num(), 170); ++i) X[i] = FTransform(FQuat::Identity, FVector(DropP[i].X, DropP[i].Y, DropP[i].Z), DropP[i].W < 0 ? FVector(.012 + .012 * FMath::Frac(i * .37)) : FVector(.006, .006, .015)); Drops->BatchUpdateInstancesTransforms(0, X, true, true, true); }
 	if (Wave >= 0) { Wave += Dt; Awake = FMath::Clamp(Wave * .8f, 0.f, 1.f) * FMath::Clamp((16 - Wave) / 5, 0.f, 1.f); if (Wave > 16) { Wave = -1; Awake = 0; } }
 	if (MPC) if (auto* I = GetWorld()->GetParameterCollectionInstance(MPC)) { I->SetScalarParameterValue(TEXT("Beat"), Beat); I->SetScalarParameterValue(TEXT("Awake"), Awake); I->SetScalarParameterValue(TEXT("Lamps"), 1 + .6f * Awake); I->SetScalarParameterValue(TEXT("Wind"), 1 + .25f * FMath::Sin(Clock * .21f)); I->SetScalarParameterValue(TEXT("WaveR"), Wave < 0 ? -10 : Wave * 14); }
@@ -512,7 +498,7 @@ void AOctHUD::DrawHUD()
 void AOctDirector::LoadHouses()
 {
 	const FString D = FPaths::ProjectContentDir() / TEXT("Data/"); FString S; TArray<TSharedPtr<FJsonValue>> A; FOctTown& T = FOctTown::Get();
-	if (FFileHelper::LoadFileToString(S, *(D + TEXT("doors.json"))) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(S), A)) for (auto& Q : A) { auto& a = Q->AsArray(); FVector P = FOctTown::ToWorld(a[0]->AsNumber(), a[1]->AsNumber(), 0); P.Z = T.Ground(P.X, P.Y); Doors.Add({ P, FVector(a[2]->AsNumber(), -a[3]->AsNumber(), 0).GetSafeNormal(), (float)a[4]->AsNumber() * 100, (float)a[5]->AsNumber() * 100 }); }
+	if (FFileHelper::LoadFileToString(S, *(D + TEXT("doors.json"))) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(S), A)) for (auto& Q : A) { auto& a = Q->AsArray(); FVector P = FOctTown::ToWorld(a[0]->AsNumber(), a[1]->AsNumber(), 0); P.Z = T.Ground(P.X, P.Y); Doors.Add({ P, FVector(a[2]->AsNumber(), -a[3]->AsNumber(), 0).GetSafeNormal(), (float)a[4]->AsNumber() * 100, (float)a[5]->AsNumber() * 100 }); if (a.Num() > 10) Lives.W.Solids.push_back({ a[7]->AsNumber() * 100, -a[8]->AsNumber() * 100, FMath::RadiansToDegrees(FMath::Atan2(-a[2]->AsNumber(), -a[3]->AsNumber())), a[9]->AsNumber() * 100, a[10]->AsNumber() * 100 }); }
 	TSharedPtr<FJsonObject> J; if (FFileHelper::LoadFileToString(S, *(D + TEXT("scans.json"))) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(S), J)) for (auto& KV : J->Values) { FScan B; float Best = -1; for (auto& Q : KV.Value->AsArray()) { auto O = Q->AsObject(); auto& L = O->GetArrayField(TEXT("lo")); auto& H = O->GetArrayField(TEXT("hi")); const FVector l(L[0]->AsNumber(), L[1]->AsNumber(), L[2]->AsNumber()), u(H[0]->AsNumber(), H[1]->AsNumber(), H[2]->AsNumber()); const float V = (u - l).X + (u - l).Y + (u - l).Z; if (V > Best) { Best = V; B = { O->GetStringField(TEXT("p")), l, u }; } } if (Best > 0) Scans.Add(FString(KV.Key), B); }
 	UE_LOG(LogTemp, Display, TEXT("Octavia: %d front doors, %d scanned furnishings"), Doors.Num(), Scans.Num());
 }
