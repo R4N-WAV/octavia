@@ -25,6 +25,13 @@ int main()
 	{ // no visible jump under random requests, including changes on every frame: no clip's weight may move faster than its fade allows
 		std::srand(4); FB B; B.Play(0, 2, true, false, .25f); float Worst = 0; for (int f = 0; f < 200000; ++f) { std::map<int, float> A; for (int c = 0; c < 6; ++c) A[c] = Of(B, c); if (std::rand() % 6 == 0) { const int c = std::rand() % 6; B.Play(c, 2 + c, c != 5, c == 5 && B.L[B.Top].Clip != 5, .25f); } for (int c = 0; c < 6; ++c) { const float d = std::fabs(Of(B, c) - A[c]); if (d > Worst) Worst = d; } B.Advance(Dt, 1); CHECK(B.Num >= 1 && B.Num <= 6 && B.Top >= 0 && B.Top < B.Num); if (std::fabs(Sum(B) - 1) > 1e-3f) { CHECK(!"weights"); break; } } std::printf("largest weight jump at the moment of a request: %.5f\n", Worst); CHECK(Worst < .02f); }
 	{ FB B; B.Play(1, 0, true, false, .28f); B.Advance(3, 1); CHECK(B.L[0].Time >= 0 && B.L[0].Time <= .011f); }
+	for (float d : { 1 / 24.f, 1 / 30.f, 1 / 60.f, 1 / 75.f, 1 / 144.f }) // the same fade at any frame rate: 0.20 to 0.35 s, never a step larger than the time that passed allows, and phase kept
+	{
+		FB B; B.Play(1, 1.1f, true, false, .3f); B.Play(2, 1.3f, true, false, .3f); float T = 0, W0 = 0, Big = 0; while (B.Num > 1 && T < 1) { B.Advance(d, 1.2f); T += d; const float w = Of(B, 2); if (w - W0 > Big) Big = w - W0; W0 = w; } CHECK(T >= .29f && T <= .30f + d + 1e-4f); CHECK(Big <= 1.6f * d / .3f); const float want = std::fmod(T * 1.2f, 1.3f); CHECK(std::fabs(B.L[B.Top].Time - want) < 1e-3f);
+		// walk, greet half way through a step, walk again before the wave has faded in: continuous throughout
+		FB C; C.Play(1, 1.1f, true, false, .3f); float Jump = 0; for (int f = 0; f < (int)(3 / d); ++f) { const float a = Of(C, 1), b = Of(C, 9); if (f == (int)(.5f / d)) C.Play(9, 3, false, true, .3f); if (f == (int)(.62f / d)) C.Play(1, 1.1f, true, false, .3f); if (f == (int)(.74f / d)) C.Play(9, 3, false, true, .3f); C.Advance(d, 1); const float da = std::fabs(Of(C, 1) - a), db = std::fabs(Of(C, 9) - b); if (da > Jump) Jump = da; if (db > Jump) Jump = db; } CHECK(Jump <= 2.f * d / .3f); CHECK(C.Num <= 6);
+	}
+	{ FB B; B.Play(1, 2, true, false, .3f); B.Play(2, 2, true, false, .3f); B.Advance(4, 1); CHECK(B.Num == 1 && B.L[0].Clip == 2 && Of(B, 2) == 1); B.Advance(0, 1); CHECK(Of(B, 2) == 1); } // a long hitch lands cleanly, and so does a frame of no time
 	CHECK(OctClipRate(150, 150) == 1); CHECK(OctClipRate(0, 150) == .35f); CHECK(OctClipRate(900, 80) == 2.4f);
 	std::printf(Bad ? "%d checks failed\n" : "all cross-fade checks passed\n", Bad); return Bad != 0;
 }

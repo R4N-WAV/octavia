@@ -45,7 +45,7 @@ void FBeasts::Tread(const FWorld& W, FBeast& Q, double Dt, double Fast, bool bWi
 	double V = std::min(Fast, std::sqrt(2 * 260. * Left) + 5); const double Go = YawTo(Q.Pos, G), Bend = std::fabs(YawGap(Q.Yaw, Go)); TurnEased(Q.Yaw, Q.Spin, Go, Fast > 200 ? 320 : 210, Dt); V *= Bend > 80 ? .1 : Bend > 20 ? std::max(.2, std::cos((Bend - 20) / Deg)) : 1;
 	Q.Pace = V > Q.Pace ? std::min(V, Q.Pace + (Fast > 200 ? 700 : 240) * Dt) : std::max(V, Q.Pace - 500 * Dt); const FVec N = Off(Q.Pos, Go, std::min(Q.Pace * Dt, L));
 	const bool bOk = bWild ? W.Clear(N.X, N.Y, true, 30) && W.Street(N.X, N.Y) > 60 : W.Clear(N.X, N.Y, true, 18) || !W.Clear(Q.Pos.X, Q.Pos.Y, true, 18); if (bOk) { Q.Pos.X = N.X; Q.Pos.Y = N.Y; } else Q.Pace = 0;
-	if (Q.Pace < 5) { Q.Since += Dt; if (Q.Since > 3) { Q.Way.clear(); Q.At = 0; Q.Since = 0; } } else Q.Since = std::max(0., Q.Since - Dt); Q.Do = Q.Pace > (Q.Do == EDo::Run ? 150 : 200) ? EDo::Run : Q.Since < .4 ? EDo::Walk : EDo::Stand;
+	if (!bOk) { Q.Since += Dt; if (Q.Since > 3) { Q.Way.clear(); Q.At = 0; Q.Since = 0; } } else Q.Since = std::max(0., Q.Since - Dt); Q.Do = Q.Pace > (Q.Do == EDo::Run ? 150 : 200) ? EDo::Run : Q.Since < .4 ? EDo::Walk : EDo::Stand;
 }
 /** a dog at heel: it walks exactly where its person walked, so it never needs to look for a way */
 void FBeasts::Follow(const FTown& T, int i, double Dt)

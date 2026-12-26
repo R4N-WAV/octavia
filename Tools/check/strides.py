@@ -38,4 +38,4 @@ if __name__=='__main__':
     for b,name,sec,fn in clips:
         if name!='Walk':continue # a rabbit is in the air for its whole hop, so no foot can slide
         s,left=stride(b,fn,sec);h=tab.get(b.n);off=abs(s/h-1) if h and s else 0;bad+=off>.12;print(f'{b.n:8s}{name:6s}{s:6.0f} cm/s measured, game uses {h}, {left*100:.0f}% unavoidable sliding'+('   <- feet slide %.0f%%'%(off*100) if off>.12 else ''))
-    sys.exit(bad>0)
+    sys.exit(int(bad>0))

@@ -35,5 +35,5 @@ int main(int argc, char** v)
 	std::printf("dogs within 3 m of their person %.0f%% of the time out, farthest %.0f m | cats visited %.0f%% of their places, at home at night %.0f%% | herd spread %.1f m\n", 100 * Heel / std::max(1., Out), Lost / 100, 100 * S0 / std::max(1, Sc), 100 * NightHome / std::max(1., Night), Herd / std::max(1., HerdN) / 100);
 	std::printf("deer and rabbits walked up to %ld times, reached %ld times | jumps %ld, twitches %ld, turning too fast %ld | cost %.4f ms a frame, worst %.2f\n", Fled, Caught, Jump, Twitch, Spin, Ms / Steps, MsMax);
 	for (auto& w : Which) std::printf("  flicker: %s %d\n", w.first.c_str(), w.second);
-	return Bad[0] + Bad[1] + Bad[2] + Bad[3] > 0 || Jump || Heel < .9 * Out || Caught > Fled / 10 || Spin || Twitch > Steps / 20000;
+	return Bad[0] + Bad[1] + Bad[2] + Bad[3] > 0 || Jump || Heel < .9 * Out || Caught > Fled / 10 || Spin || Twitch > Days * N * 1.5;
 }

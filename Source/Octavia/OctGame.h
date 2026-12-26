@@ -17,7 +17,7 @@ public:
 	UOctCape(); void Start(class USkeletalMeshComponent* InBody, class UMaterialInterface* Mat); virtual void TickComponent(float Dt, ELevelTick T, FActorComponentTickFunction* F) override;
 	UPROPERTY() TObjectPtr<class UProceduralMeshComponent> Sheet; UPROPERTY() TObjectPtr<USkeletalMeshComponent> Body; bool bWater = false;
 private:
-	static const int32 NX = 19, NY = 20; TArray<FVector> P, Q, Pin, N; TArray<FVector2D> UV; TArray<int32> Tri; TArray<float> RX; float RY = 5.f, Acc = 0, LastYaw = 0; FVector Last = FVector::ZeroVector; void Step(float h, const TArray<FVector>& Top, float Tm); void Draw(bool bNew);
+	static const int32 NX = 19, NY = 20; TArray<FVector> P, Q, Pin, N; TArray<FVector2D> UV; TArray<int32> Tri; TArray<float> RX; float RY = 5.f, Was = 1.f / 120, LastYaw = 0; FVector Last = FVector::ZeroVector; struct FCap { FVector A, Ab; float R; double InvL; }; TArray<FCap> Cs; void Step(float h, const TArray<FVector>& Top, float Tm); void Draw(bool bNew);
 };
 UCLASS() class AOctHero : public ACharacter
 {
