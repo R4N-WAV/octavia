@@ -14,11 +14,11 @@ def door(p,x,y,near):_d(p,x,y,near);p.marks.append(('door',(x,y,1.),(0,-1,0),1.)
 hs.band,hs.chimney,hs.door=band,chimney,door
 def smp(G,e,n):
     e=np.asarray(e,float);n=np.asarray(n,float);x=np.clip((e+O)*2,0,G.shape[1]-1.001);y=np.clip((n+O)*2,0,G.shape[0]-1.001);i,j=np.floor(y).astype(int),np.floor(x).astype(int);fy,fx=y-i,x-j;return G[i,j]*(1-fy)*(1-fx)+G[i+1,j]*fy*(1-fx)+G[i,j+1]*(1-fy)*fx+G[i+1,j+1]*fy*fx
-gz=lambda e,n:float(smp(T['ground'],e,n));marks=[];COL=Part()
+gz=lambda e,n:float(smp(T['ground'],e,n));marks=[];COL=Part();CN=[] # CN: who each collision block belongs to, in order
 def put(p,o,t,n,z):
     q=Part();q.merge(p,(o[0],o[1],z),((t[0],n[0]),(t[1],n[1])));return q
-def colbox(o,t,n,x0,x1,y0,y1,z0,z1):
-    c=[(o[0]+t[0]*x+n[0]*y,o[1]+t[1]*x+n[1]*y) for x,y in((x0,y0),(x1,y0),(x1,y1),(x0,y1))];COL.add('path',[(*q,z) for z in(z0,z1) for q in c],[[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7],[4,5,6,7],[3,2,1,0]])
+def colbox(o,t,n,x0,x1,y0,y1,z0,z1,who):
+    CN.append(who);c=[(o[0]+t[0]*x+n[0]*y,o[1]+t[1]*x+n[1]*y) for x,y in((x0,y0),(x1,y0),(x1,y1),(x0,y1))];COL.add('path',[(*q,z) for z in(z0,z1) for q in c],[[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7],[4,5,6,7],[3,2,1,0]])
 # ---- houses, grouped into chunks
 ch={}
 for i,r in enumerate(T['houses']):
@@ -26,7 +26,9 @@ for i,r in enumerate(T['houses']):
     q=FIT.build(lambda:put(hs.grown(w,max(dp,4.2),h,True,copy.deepcopy(g),k),o,t,n,z),kit,i);key=(int(c[0]//48),int(c[1]//48));C=ch.setdefault(key,dict(p=Part(),t={m:[] for m in kit.MATS}));tint=float(np.random.default_rng(900+i).random())
     for m in kit.MATS:
         if q.v[m]:C['t'][m].append(np.full(sum(map(len,q.v[m])),tint))
-    C['p'].merge(q);marks+=[(a,*P,*D,x,i) for a,P,D,x in q.marks];up=3.0;colbox(o,t,n,0,w,0,max(dp,4.2),z-2,z+up);colbox(o,t,n,-.1,w+.1,-.85,max(dp,4.2)+.1,z+up,z+(9 if k=='low' else 15))
+    C['p'].merge(q);marks+=[(a,*P,*D,x,i) for a,P,D,x in q.marks];up=3.0;who=f'house {i}';dc=min(max(dp,4.2),7.2) if k=='wing' else max(dp,4.2) # a long house is never built deeper than 7.2 m, so its collision must not be either
+    colbox(o,t,n,0,w,0,dc,z-2,z+up,who);colbox(o,t,n,-.1,w+.1,-.85,dc+.1,z+up,z+(9 if k=='low' else 15),who)
+    if k=='wing':gw=min(max(w*.5,3.7),4.6);dx=float((next(P for a,P,D,x in q.marks if a=='door')[:2]-o)@t);colbox(o,t,n,dx-gw/2,dx+gw/2,-.55,0,z-2,z+up,who) # the cross-gable with the door stands forward
 obs=[]
 def flush(name,p,tint=None,**k):
     if tint:p.tint={m:(np.concatenate(v) if v else None) for m,v in tint.items()}
@@ -39,7 +41,9 @@ def lm(k,f):
     def make():p=Part();f(p,w,d);q=Part();q.merge(p,(e,n,z),rot(a));return q
     LMK.merge(FIT.build(make,kit,L[k]['name']));q=Part();q.box('path',-w/2,w/2,-d/2,d/2,-2,13)
     c=[(e+x*math.cos(a)-y*math.sin(a),n+x*math.sin(a)+y*math.cos(a)) for x,y in((-w/2,-d/2),(w/2,-d/2),(w/2,d/2),(-w/2,d/2))]
-    if k!='a':COL.add('path',[(*q,zz) for zz in(z-2,z+(34 if k=='e' else 13)) for q in c],[[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7],[4,5,6,7],[3,2,1,0]])
+    if k=='c': # the market hall is open below: twelve posts and the floor above, not a solid block
+        o,t,m=np.array([e,n]),np.array([math.cos(a),math.sin(a)]),np.array([-math.sin(a),math.cos(a)]);[colbox(o,t,m,x-.3,x+.3,y-.3,y+.3,z-1,z+3.45,L[k]['name']) for x in np.linspace(-w/2+.4,w/2-.4,6) for y in(-d/2+.4,d/2-.4)];colbox(o,t,m,-w/2,w/2,-d/2,d/2,z+3.45,z+13,L[k]['name'])
+    elif k!='a':CN.append(L[k]['name']);COL.add('path',[(*q,zz) for zz in(z-2,z+(34 if k=='e' else 13)) for q in c],[[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7],[4,5,6,7],[3,2,1,0]])
     return e,n,z,a
 rg=lambda s:np.random.default_rng(s);G_=(3.2,'s')
 def inn(p,w,d):q,e,r,_=hs.volume(w,d,0,[(3.3,'s'),(2.6,'t'),(2.5,'t'),(2.4,'t')],rg(1),True,.42,.9,'arch');p.merge(q,(-w/2,-d/2,0));o=Part();hs.balcony(o,.4,w-.4,-.45,3.3,True);hs.door(o,w*.5,0,True);hs.shop(o,.5,w*.34,0);hs.shop(o,w*.66,w-.5,0);p.merge(o,(-w/2,-d/2,0));hs.turret(p,w/2-.2,-d/2-.6,4,12.6,1.5,rg(2),True);hs.chimney(p,-w*.2,1,e,e+r+2,True)
@@ -80,7 +84,7 @@ def boat(p,w,d):q,e,r,_=hs.volume(w,d,0,[(2.7,'t'),(2.2,'t')],rg(12),True,.3,.8,
 def bake(p,w,d):q,e,r,_=hs.volume(w,d,0,[(3,'s'),(2.4,'t')],rg(13),True,.4,.85,'arch');p.merge(q,(-w/2,-d/2,0));o=Part();hs.door(o,w*.3,0,True);hs.shop(o,w*.5,w-.4,0);hs.pent(o,w*.45,w-.2,0,2.6,rg(14),True);p.merge(o,(-w/2,-d/2,0));hs.chimney(p,w*.25,1,e,e+r+2.4,True)
 pos={k:lm(k,f) for k,f in dict(a=gate,b=inn,c=hall,d=mill,e=tower,f=dye,g=boat,h=bake).items()};marks+=[(a,*P,*D,x,900) for a,P,D,x in LMK.marks]
 e,n,z,_=pos['a']
-for f in(-1,1):colbox((e,n),(1,0),(0,1),min(f*3.2,f*8),max(f*3.2,f*8),-3.7,3.7,-2,14)
+for f in(-1,1):colbox((e,n),(1,0),(0,1),min(f*3.2,f*8),max(f*3.2,f*8),-3.7,3.7,-2,14,'Gatehouse')
 flush('SM_Landmarks',LMK,wob=.008)
 # ---- ground sheet, snapped to the canal edge, colour R = path mask
 G,SD,CD=T['ground'],T['sdf'],T['csdf'];ny,nx=G.shape;E,N=np.meshgrid(np.arange(nx)/2-O,np.arange(ny)/2-O);ge,gn=np.gradient(CD,.5)[1],np.gradient(CD,.5)[0];l=np.hypot(ge,gn)+1e-6;nr=np.abs(CD)<.36;P=np.stack([np.where(nr,E-ge/l*CD,E),np.where(nr,N-gn/l*CD,N),G],-1);P[...,2]=smp(G,P[...,0],P[...,1]);ins=(CD<-.3);k=np.arange(ny*nx).reshape(ny,nx);q=np.stack([k[:-1,:-1],k[:-1,1:],k[1:,1:],k[1:,:-1]],-1).reshape(-1,4);keep=~ins.reshape(-1)[q].any(1)

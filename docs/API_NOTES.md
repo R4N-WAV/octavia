@@ -20,3 +20,6 @@ Unsure, from general knowledge only:
 - That a time gap while someone is off screen is passed on in one step. If not, a fade may finish a moment late.
 
 Known limits: animation curves are taken from the newest clip, not blended. Animation notifies on these clips are not fired; the game code does not use any.
+
+## Prop collision (`AOctDirector::Props`)
+No new engine calls: the same `UBoxComponent` boxes as before, with sizes from a table for stalls, the hand cart and the well. Unsure: that the importer mirrors props north to south as it does the town, so an awning's counter side is +Y in the engine. If a stall is solid behind its counter instead of in front, swap the signs of Y in that table.
