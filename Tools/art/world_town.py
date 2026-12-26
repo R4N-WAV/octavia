@@ -1,11 +1,14 @@
 """Houses, landmarks, terrain, canal, bridges, garden walls and collision for the approved map. blender -b -P world_town.py"""
-import sys,os,json,math,numpy as np
-A=os.path.dirname(os.path.abspath(__file__));sys.path.insert(0,A);import bpy,kit,house_shapes as hs
+import sys,os,json,math,copy,numpy as np
+A=os.path.dirname(os.path.abspath(__file__));sys.path.insert(0,A);import bpy,kit,windows,house_shapes as hs
 from kit import Part,rot
-R=os.path.dirname(os.path.dirname(os.path.dirname(A)));W=R+'\\SourceArt\\World';OUT=W+'\\fbx';os.makedirs(OUT,exist_ok=True)
-T=np.load(W+'\\town.npz');J=json.load(open(W+'\\town.json'));O=8;hs.Part=Part;kit.clear()
+R=os.environ.get('OCT_ART_ROOT') or os.path.dirname(os.path.dirname(os.path.dirname(A)));W=R+'/SourceArt/World';OUT=W+'/fbx';os.makedirs(OUT,exist_ok=True)
+T=np.load(W+'/town.npz');J=json.load(open(W+'/town.json'));O=8;FIT=windows.Fit(T['ground']);hs.Part=Part;kit.clear()
 _b,_c,_d=hs.band,hs.chimney,hs.door
-def band(p,x0,x1,z,h,n,y=0,sill=True):_b(p,x0,x1,z,h,n,y,sill);p.marks.append(('win',((x0+x1)/2,y-.16,z-.1),(0,-1,0),float(x1-x0)))
+def band(p,x0,x1,z,h,n,y=0,sill=True,room=0):
+    k=FIT.k;b=FIT.next(z,h)
+    if b:_b(p,x0,x1,*b,n,y,sill);p.marks.append(('win',((x0+x1)/2,y-.16,b[0]-.1),(0,-1,0),(float(x1-x0),k,b[1],room)))
+    return b
 def chimney(p,x,y,z0,z1,near):_c(p,x,y,z0,z1,near);p.marks.append(('smoke',(x,y,z1+.6),(0,0,1),1.))
 def door(p,x,y,near):_d(p,x,y,near);p.marks.append(('door',(x,y,1.),(0,-1,0),1.))
 hs.band,hs.chimney,hs.door=band,chimney,door
@@ -20,19 +23,21 @@ def colbox(o,t,n,x0,x1,y0,y1,z0,z1):
 ch={}
 for i,r in enumerate(T['houses']):
     o,t,n,w,dp,h,z=r[:2],r[2:4],r[4:6],r[6],r[7],r[8],r[9];c=o+t*w/2+n*dp/2;g=np.random.default_rng(300+i);k='low' if h<5 else('wing' if w>6.6 else 'gable');k='turret' if k=='gable' and g.random()<.4 else k;k='low' if h>=5 and g.random()<.12 else k
-    q=put(hs.grown(w,max(dp,4.2),h,True,g,k),o,t,n,z);key=(int(c[0]//48),int(c[1]//48));C=ch.setdefault(key,dict(p=Part(),t={m:[] for m in kit.MATS}));tint=float(np.random.default_rng(900+i).random())
+    q=FIT.build(lambda:put(hs.grown(w,max(dp,4.2),h,True,copy.deepcopy(g),k),o,t,n,z),kit,i);key=(int(c[0]//48),int(c[1]//48));C=ch.setdefault(key,dict(p=Part(),t={m:[] for m in kit.MATS}));tint=float(np.random.default_rng(900+i).random())
     for m in kit.MATS:
         if q.v[m]:C['t'][m].append(np.full(sum(map(len,q.v[m])),tint))
     C['p'].merge(q);marks+=[(a,*P,*D,x,i) for a,P,D,x in q.marks];up=3.0;colbox(o,t,n,0,w,0,max(dp,4.2),z-2,z+up);colbox(o,t,n,-.1,w+.1,-.85,max(dp,4.2)+.1,z+up,z+(9 if k=='low' else 15))
 obs=[]
 def flush(name,p,tint=None,**k):
     if tint:p.tint={m:(np.concatenate(v) if v else None) for m,v in tint.items()}
-    ob=kit.to_mesh(name,p,**k);kit.export([ob],f'{OUT}\\{name}.fbx');kit.clear()
+    ob=kit.to_mesh(name,p,**k);kit.export([ob],f'{OUT}/{name}.fbx');kit.clear()
 for (a,b),C in sorted(ch.items()):flush(f'SM_Town_{a}_{b}',C['p'],C['t'],wob=.012)
 # ---- landmarks
 L=J['landmarks'];LMK=Part()
 def lm(k,f):
-    e,n,w,d,ang=L[k]['box'];a=math.radians(ang);z=gz(e,n);p=Part();f(p,w,d);LMK.merge(p,(e,n,z),rot(a));q=Part();q.box('path',-w/2,w/2,-d/2,d/2,-2,13)
+    e,n,w,d,ang=L[k]['box'];a=math.radians(ang);z=gz(e,n)
+    def make():p=Part();f(p,w,d);q=Part();q.merge(p,(e,n,z),rot(a));return q
+    LMK.merge(FIT.build(make,kit,L[k]['name']));q=Part();q.box('path',-w/2,w/2,-d/2,d/2,-2,13)
     c=[(e+x*math.cos(a)-y*math.sin(a),n+x*math.sin(a)+y*math.cos(a)) for x,y in((-w/2,-d/2),(w/2,-d/2),(w/2,d/2),(-w/2,d/2))]
     if k!='a':COL.add('path',[(*q,zz) for zz in(z-2,z+(34 if k=='e' else 13)) for q in c],[[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7],[4,5,6,7],[3,2,1,0]])
     return e,n,z,a
@@ -121,5 +126,5 @@ p=Part();x0,x1,yb,bz=112.4,120.8,78.5,5.1;p.box('timber',x0,x1,yb-1.1,yb+1.1,bz-
 for s_ in(x0+1.6,x1-1.6):
     for yy in(yb-.9,yb+.9):p.beam('timber',(s_+(-1.2 if s_<116 else 1.2),bz-1.6),(s_+(.5 if s_<116 else -.5),bz-.25),.22,yy-.1,yy+.1,.12 if s_<116 else -.12)
 cw.merge(p);flush('SM_Stonework',cw)
-ob=kit.to_mesh('SM_Collision',COL);kit.export([ob],OUT+'\\SM_Collision.fbx')
-json.dump([[m[0]]+[round(float(x),3) for x in m[1:]] for m in marks],open(W+'\\marks.json','w'));print('MARKS',len(marks),'BRIDGES',[b[0] for b in BR])
+ob=kit.to_mesh('SM_Collision',COL);kit.export([ob],OUT+'/SM_Collision.fbx')
+json.dump([[m[0]]+[round(float(x),3) for x in m[1:]] for m in marks],open(W+'/marks.json','w'));print('LOW WINDOWS changed in',len(FIT.log),'buildings: raised or shortened',sum(q[1] for q in FIT.log),'left out',sum(q[2] for q in FIT.log),FIT.log);print('MARKS',len(marks),'BRIDGES',[b[0] for b in BR])

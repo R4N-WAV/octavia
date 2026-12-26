@@ -1,14 +1,15 @@
 """House shape language approved as G02.form.houses rev 2. Imported by world_town.py, which supplies Part."""
 import math,numpy as np
 Part=None
-def band(p,x0,x1,z,h,n,y=0,sill=True):
-    """a run of n leaded lights in one timber frame"""
+def band(p,x0,x1,z,h,n,y=0,sill=True,room=0):
+    """a run of n leaded lights in one timber frame. room: how far the head may rise if the ground outside is high. Returns the sill and height built, None if left out"""
     p.box('glass',x0,x1,y-.02,y+.04,z,z+h);w=(x1-x0)/n
     for i in range(n+1):x=x0+w*i;p.box('timber',x-.05,x+.05,y-.1,y+.05,z-.05,z+h+.05)
     p.box('timber',x0-.12,x1+.12,y-.2,y+.05,z-.12,z-.02);p.box('timber',x0-.1,x1+.1,y-.14,y+.05,z+h,z+h+.1)
     for i in range(n):
         for j in range(1,3):x=x0+w*(i+j/3);p.box('timber',x-.012,x+.012,y-.04,y+.02,z,z+h)
     for j in range(1,4):zz=z+h*j/4;p.box('timber',x0,x1,y-.038,y+.02,zz-.012,zz+.012)
+    return z,h
 def face(W,z,sh,st,rng,near,win=True):
     """one storey of timber wall on the plane y=0, outward is -y"""
     p=Part();yb=(-.045,.06);p.beam('timber',(0,z+.13),(W,z+.13),.26,-.09,.08);p.beam('timber',(0,z+sh-.09),(W,z+sh-.09),.18,*yb)
@@ -88,7 +89,7 @@ def volume(W,D,z0,fl,rng,near,jet=.4,pitch=.8,gst='arch',sides=(1,1),styles=('cr
         elif near:
             for s_,ox in((0,0),(1,W)):
                 if sides[s_]:
-                    q=Part();band(q,D*.3,D*.3+.9,z+1.1,.95,2);band(q,D*.7-.4,D*.7+.4,z+1.1,.95,2);p.merge(q,(ox,D if s_==0 else 0,0),((0,1),(-1,0)) if s_==0 else ((0,-1),(1,0)))
+                    q=Part();band(q,D*.3,D*.3+.9,z+1.1,.95,2,room=min(.5,sh-2.25));band(q,D*.7-.4,D*.7+.4,z+1.1,.95,2,room=min(.5,sh-2.25));p.merge(q,(ox,D if s_==0 else 0,0),((0,1),(-1,0)) if s_==0 else ((0,-1),(1,0)))
         z+=sh
     rise=W*pitch;gable(p,W,y,z,rise,rng,gst,near);gable(p,W,D,z,rise,rng,'close',near,-1);roof(p,W,y,D,z,rise,near,rng,over=over);return p,z,rise,y
 def door(p,x,y,near):
@@ -100,7 +101,9 @@ def door(p,x,y,near):
         for i in range(5):p.box('stone',x+f*(r+.14)-.14-(.05 if i%2 else 0),x+f*(r+.14)+.14+(.05 if i%2 else 0),y-.13,y+.05,.05+i*.32,.05+i*.32+.3)
     for i in range(4):xx=x-r+2*r*(i+1)/5;p.box('stone',xx-.008,xx+.008,y-.047,y-.035,.12,1.95)
     p.box('stone',x-.95,x+.95,y-.75,y,-.6,.1);p.box('stone',x-1.1,x+1.1,y-1.05,y,-.6,-.05)
-def shop(p,x0,x1,y):n=max(3,int((x1-x0)/.5));band(p,x0,x1,.95,1.15,n,y);p.box('timber',x0-.1,x1+.1,y-.45,y,.76,.84)
+def shop(p,x0,x1,y):
+    n=max(3,int((x1-x0)/.5));b=band(p,x0,x1,.95,1.15,n,y,room=.25)
+    if b:p.box('timber',x0-.1,x1+.1,y-.45,y,b[0]-.19,b[0]-.11)
 def pent(p,x0,x1,y,z,rng,near,dp=.95):
     """little tiled roof running along the shop front"""
     q=Part();n=5
@@ -162,7 +165,7 @@ def grown(w,dp,h,near,rng,kind,sides=(1,1)):
     """a building assembled from additions, so the silhouette is never one box"""
     p=Part();st=[('cross','close','band'),('close','band','cross'),('band','cross','close')][rng.integers(3)];G=(3.0,'s')
     if kind=='low':
-        q,e,r,y=volume(w,dp,0,[(2.6,'s'),(2.1,'t')],rng,near,.35,.62,'close',sides,('cross',));p.merge(q);door(p,w*.3,0,near);band(p,w*.58,w*.86,1.0,1.0,2);chimney(p,w*.75,dp*.5,e,e+r+.7,near);return p
+        q,e,r,y=volume(w,dp,0,[(2.6,'s'),(2.1,'t')],rng,near,.35,.62,'close',sides,('cross',));p.merge(q);door(p,w*.3,0,near);band(p,w*.58,w*.86,1.0,1.0,2,room=.35);chimney(p,w*.75,dp*.5,e,e+r+.7,near);return p
     if kind=='wing': # long body along the street with a tall cross-gable
         gw=min(max(w*.5,3.7),4.6);left=rng.random()<.5;D=min(dp,7.2);q,e,r,_=volume(D,w,0,[G,(2.5,'t')]+([(2.4,'t')] if h>8 else []),rng,near,0,.68,'close',sides[::-1],('close','cross'),True,.3);p.merge(q,(0,D,0),ROT)
         # street-side storeys of the long body
