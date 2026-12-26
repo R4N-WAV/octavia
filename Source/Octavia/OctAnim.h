@@ -21,6 +21,8 @@ UCLASS(Transient) class UOctAnim : public UAnimInstance
 public:
 	/** Fade to a clip. A looping clip that is already playing carries on; a one-shot starts again and then holds its last frame. */
 	void Play(UAnimSequence* A, bool bLoop, float Fade = .28f);
+	/** Once a frame from the owner's tick, whether or not anybody is looking. */
+	void Advance(float Dt);
 	float Rate = 1; FOctLayers B;
 	UPROPERTY() TArray<TObjectPtr<UAnimSequence>> Held; // keeps every clip a layer may point at alive
 protected:

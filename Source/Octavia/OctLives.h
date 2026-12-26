@@ -2,16 +2,20 @@
 /** Daily lives of the townsfolk: homes, households, work, errands, meetings, and walking without bumping into each other.
 	No engine types on purpose. AOctDirector runs it in the game and Tools/check/lives_test.cpp runs the very same code over simulated days.
 	Centimetres, X = east, Y = -north, yaw in degrees, as in the game. */
+#include <cmath>
 #include <functional>
 #include <vector>
 namespace OctLives
 {
 struct FVec { double X = 0, Y = 0, Z = 0; };
+inline constexpr double Deg = 57.29577951308232; inline double Dist(const FVec& A, const FVec& B) { return std::hypot(A.X - B.X, A.Y - B.Y); } inline double YawTo(const FVec& A, const FVec& B) { return std::atan2(B.Y - A.Y, B.X - A.X) * Deg; }
 enum class EAct : int { Idle, Walk, Wave, TalkA, TalkB, Drink, Sweep, WarmHands, Num };
 enum ETrade : int { Baker, Weaver, Fisher, Merchant, Elder, Gardener, Smith, Traveller, TradeNum }; // same order as the game's list of people
 struct FDoor { FVec Pos, Out; };
 struct FSolid { double X, Y, Yaw, HalfX, HalfY; double C = 1, S = 0; }; // C, S: filled by Prepare
 struct FPlace { FVec Pos; double HalfX = 0, HalfY = 0, Yaw = 0; };
+/** Shared by people and animals. The gap from one yaw to another, -180 to 180, and turning the way a body does: it speeds up, slows down and never overshoots. */
+double YawGap(double From, double To); void TurnEased(double& Yaw, double& Spin, double Want, double Most, double Dt); inline double Clamp01(double V) { return V < 0 ? 0 : V > 1 ? 1 : V; }
 /** What people need to know about the town. The game and the test fill it from the same files. */
 struct FWorld
 {

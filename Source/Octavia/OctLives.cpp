@@ -4,16 +4,14 @@
 #include <queue>
 namespace OctLives
 {
-static const double Deg = 57.29577951308232, HourSeconds = 75; // one game hour lasts 75 s, as in AOctDirector::DayNight
-static double Dist(const FVec& A, const FVec& B) { return std::hypot(A.X - B.X, A.Y - B.Y); }
-static double YawTo(const FVec& A, const FVec& B) { return std::atan2(B.Y - A.Y, B.X - A.X) * Deg; }
+static const double HourSeconds = 75; // one game hour lasts 75 s, as in AOctDirector::DayNight
 static double Delta(double A, double B) { double D = std::fmod(B - A, 360.); if (D > 180) D -= 360; if (D < -180) D += 360; return D; }
 static double Clamp(double V, double A, double B) { return V < A ? A : V > B ? B : V; }
 static const double Accel = 260, Brake = 340, Halt = 900; // cm/s2: setting off, easing to a stop, stopping short of something
-/** Turn towards a yaw the way a body does: the turning itself speeds up and slows down, and never overshoots. */
-static void TurnEased(FPerson& Q, double Want, double Most, double Dt)
+double YawGap(double A, double B) { return Delta(A, B); }
+void TurnEased(double& Yaw, double& Spin, double Want, double Most, double Dt)
 {
-	const double D = Delta(Q.Yaw, Want), Rate = Clamp(D * 6, -Most, Most); Q.Spin += Clamp(Rate - Q.Spin, -1500 * Dt, 1500 * Dt); double S = Q.Spin * Dt; if (S * D <= 0 && std::fabs(D) < 1) { Q.Spin = 0; return; } if (std::fabs(S) > std::fabs(D) && S * D > 0) { S = D; Q.Spin = 0; } Q.Yaw += S;
+	const double D = Delta(Yaw, Want), Rate = Clamp(D * 6, -Most, Most); Spin += Clamp(Rate - Spin, -1500 * Dt, 1500 * Dt); double S = Spin * Dt; if (S * D <= 0 && std::fabs(D) < 1) { Spin = 0; return; } if (std::fabs(S) > std::fabs(D) && S * D > 0) { S = D; Spin = 0; } Yaw += S;
 }
 // ---------------------------------------------------------------- the town as walkers see it
 void FWorld::Prepare()
@@ -212,12 +210,12 @@ void FTown::Step(double Dt, double Hour, const FVec* Player)
 		const FStop& G = Q.Day[S]; if (S != Q.Stop) { const bool bFirst = Q.Stop < 0; Q.Stop = S; if (bFirst) { Q.Pos = G.Pos; Q.Yaw = G.Yaw; Q.Way.clear(); Q.Off.clear(); Q.At = 0; } else if (Dist(Q.Pos, G.Pos) > 5) Walk(Q, G); else if (Q.Walking()) Q.At = (int)Q.Way.size(); }
 		if (Q.Chat > 0) // a word in passing
 		{
-			Q.Chat -= Dt; Coast(Q, Dt); Settle(Q, Dt); Q.bHidden = false; TurnEased(Q, YawTo(Q.Pos, P[Q.ChatWith].Pos), 210, Dt); Q.Act = Q.Pace > 30 ? EAct::Walk : i < Q.ChatWith ? EAct::Wave : EAct::TalkB; continue;
+			Q.Chat -= Dt; Coast(Q, Dt); Settle(Q, Dt); Q.bHidden = false; TurnEased(Q.Yaw, Q.Spin, YawTo(Q.Pos, P[Q.ChatWith].Pos), 210, Dt); Q.Act = Q.Pace > 30 ? EAct::Walk : i < Q.ChatWith ? EAct::Wave : EAct::TalkB; continue;
 		}
 		if (Q.Walking()) { Q.bHidden = false; Move(i, Dt, Player); continue; }
 		Q.bHidden = G.bInside; if (Q.bHidden) Q.Pace = 0; Coast(Q, Dt); Settle(Q, Dt); Q.Act = G.Act; double Face = G.Yaw;
 		if (G.With >= 0) { const FPerson& O = P[G.With]; const bool bThere = !O.bHidden && !O.Walking() && Dist(O.Pos, Q.Pos) < 200; if (bThere) Face = YawTo(Q.Pos, O.Pos); else Q.Act = EAct::Idle; } // wait for the friend before talking
-		if (!G.bInside) TurnEased(Q, Face, 150, Dt);
+		if (!G.bInside) TurnEased(Q.Yaw, Q.Spin, Face, 150, Dt);
 	}
 }
 /** the last steps of somebody who has decided to stop */
@@ -268,7 +266,7 @@ void FTown::Move(int i, double Dt, const FVec* Player)
 	if (V < Q.Speed * .3 || !bWay) Q.Stuck += Dt; else Q.Stuck = std::max(0., Q.Stuck - Dt * .5); if (Q.Stuck > 2.5) V = Q.Speed * .7; if (!bWay) V = 0;
 	// what is left to walk, so the last metre is an easing down and not a dead stop
 	double Left = L; for (int k = Q.At; k < Last && Left < 150; ++k) Left += Dist(Q.Way[k], Q.Way[k + 1]); V = std::min(V, std::sqrt(2 * Brake * Left) * .9 + 6);
-	const double Bend = std::fabs(Delta(Q.Yaw, Go)); TurnEased(Q, Go, 230, Dt); V *= Bend > 100 ? 0 : Bend > 25 ? std::max(.15, std::cos((Bend - 25) / Deg)) : 1; // turn first, then go
+	const double Bend = std::fabs(Delta(Q.Yaw, Go)); TurnEased(Q.Yaw, Q.Spin, Go, 230, Dt); V *= Bend > 100 ? 0 : Bend > 25 ? std::max(.15, std::cos((Bend - 25) / Deg)) : 1; // turn first, then go
 	Q.Pace = V > Q.Pace ? std::min(V, Q.Pace + Accel * Dt) : std::max(V, Q.Pace - (bWay ? Brake : Halt) * Dt); Q.Go = Go;
 	const double S = Go == Base ? std::min(Q.Pace * Dt, L) : Q.Pace * Dt, X = Q.Pos.X + std::cos(Go / Deg) * S, Y = Q.Pos.Y + std::sin(Go / Deg) * S; if (!bFree || W.Clear(X, Y, bOff)) { Q.Pos.X = X; Q.Pos.Y = Y; }
 	Settle(Q, Dt); Q.Act = Q.Pace > (Q.Act == EAct::Walk ? 8 : 20) ? EAct::Walk : EAct::Idle;

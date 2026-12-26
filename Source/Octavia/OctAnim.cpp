@@ -7,9 +7,13 @@ void UOctAnim::Play(UAnimSequence* A, bool bLoop, float Fade)
 	if (!A) return; Held.AddUnique(A); const float Len = A->GetPlayLength();
 	B.Play(A, Len, bLoop, !bLoop, Fade, bLoop && !B.Num ? FMath::FRand() * Len : 0.f); // the first loop starts anywhere, so a crowd does not move in step
 }
-void FOctAnimProxy::PreUpdate(UAnimInstance* I, float Dt) // game thread, before the worker thread evaluates
+void UOctAnim::Advance(float Dt)
 {
-	FAnimInstanceProxy::PreUpdate(I, Dt); if (UOctAnim* A = Cast<UOctAnim>(I)) { const float Own = A->B.Num && A->B.L[A->B.Top].Clip ? A->B.L[A->B.Top].Clip->RateScale : 1.f; A->B.Advance(Dt, A->Rate * Own); B = A->B; }
+	if (!B.Num) return; const UAnimSequence* C = B.L[B.Top].Clip; B.Advance(Dt, Rate * (C ? C->RateScale : 1.f));
+}
+void FOctAnimProxy::PreUpdate(UAnimInstance* I, float Dt) // game thread: hand the worker thread its own copy. Time runs in Advance, so somebody walking back into view is not half way through an old fade
+{
+	FAnimInstanceProxy::PreUpdate(I, Dt); if (const UOctAnim* A = Cast<UOctAnim>(I)) B = A->B;
 }
 bool FOctAnimProxy::Evaluate(FPoseContext& Out)
 {

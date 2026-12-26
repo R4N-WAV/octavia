@@ -197,38 +197,49 @@ void AOctLife::Setup(const FString& MP, const FString& Mv, const FString& Rs, fl
 	Mesh->SetSkeletalMesh(Ld<USkeletalMesh>(MP)); Mesh->SetAnimInstanceClass(UOctAnim::StaticClass()); Mesh->SetRelativeRotation(FRotator(0, YawFix, 0)); if (!Mv.IsEmpty()) MoveA = Ld<UAnimSequence>(Mv); if (!Rs.IsEmpty()) RestA = Ld<UAnimSequence>(Rs); Speed = S; Phase = FMath::FRand() * 10; Play(Mode ? MoveA : RestA, true);
 }
 void AOctLife::Play(UAnimSequence* A, bool bLoop) { if (!A || A == Now) return; Now = A; if (UOctAnim* I = Cast<UOctAnim>(Mesh->GetAnimInstance())) I->Play(A, bLoop, Kind == TEXT("Person") ? .30f : .22f); else Mesh->PlayAnimation(A, bLoop); }
-/** Ground speed at which each walk clip's feet do not slide. People: the pace this game was tuned to. Cat, dog, deer: leg length and swing in Tools/art/animals.py; rabbit: judged by eye from its hop. */
-static float Natural(const FString& Kind) { return Kind == TEXT("Person") ? 150 : Kind == TEXT("Cat") ? 28 : Kind == TEXT("Dog") ? 80 : Kind == TEXT("Deer") ? 88 : Kind == TEXT("Rabbit") ? 75 : 0; }
-void AOctLife::Greet(const FVector& From) { Greeting = 3.2f; RestRot = GetActorRotation(); GreetYaw = (From - GetActorLocation()).Rotation().Yaw; bTurnBack = Mode == 0; Now = nullptr; Play(WaveA, false); }
+/** Ground speed at which each walk clip's feet do not slide. Cat, dog, deer: measured from the clips by Tools/check/strides.py; a rabbit is in the air for its whole hop.
+	People: the pace this game was tuned to, until Tools/ue/stride.py has measured the real clip and written Content/Data/strides.json. */
+static float Natural(const FString& Kind)
+{
+	static TMap<FString, float> Measured; static bool bRead = false; if (!bRead) { bRead = true; FString S; TSharedPtr<FJsonObject> J; const FString F = FPaths::ProjectContentDir() / TEXT("Data/strides.json"); if (FPaths::FileExists(F) && FFileHelper::LoadFileToString(S, *F) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(S), J)) for (auto& KV : J->Values) Measured.Add(FString(KV.Key), (float)KV.Value->AsNumber()); }
+	if (const float* M = Measured.Find(Kind)) if (*M > 20) return *M;
+	return Kind == TEXT("Person") ? 150 : Kind == TEXT("Cat") ? 43 : Kind == TEXT("Dog") ? 119 : Kind == TEXT("Deer") ? 132 : Kind == TEXT("Rabbit") ? 90 : 0;
+}
+void AOctLife::Greet(const FVector& From) { Greeting = WaveA ? FMath::Clamp(WaveA->GetPlayLength() - .15f, 1.5f, 6.f) : 2.5f; if (!bTurnBack) RestRot = GetActorRotation(); GreetYaw = (From - GetActorLocation()).Rotation().Yaw; bTurnBack = Mode == 0; Now = nullptr; Play(WaveA, false); }
 /** Show what this person is doing. Where they go and why is worked out in OctLives.cpp. */
 void AOctLife::Routine()
 {
 	AOctDirector* D = Dir(this); if (!D || Who < 0 || Who >= (int32)D->Lives.P.size()) return; OctLives::FPerson& Q = D->Lives.P[Who]; Q.bHold = false;
-	SetActorHiddenInGame(Q.bHidden); SetActorLocationAndRotation(FVector(Q.Pos.X, Q.Pos.Y, Q.Pos.Z), FRotator(0, Q.Yaw, 0)); if (Q.bHidden) return;
+	SetActorHiddenInGame(Q.bHidden); SetActorLocationAndRotation(FVector(Q.Pos.X, Q.Pos.Y, Q.Pos.Z), FRotator(0, FRotator::NormalizeAxis(Q.Yaw), 0)); if (Q.bHidden) return;
 	static const TCHAR* Names[] = { TEXT(""), TEXT(""), TEXT("Wave"), TEXT("TalkA"), TEXT("TalkB"), TEXT("Drink"), TEXT("Sweep"), TEXT("WarmHands") }; // same order as OctLives::EAct
 	UAnimSequence* A = Q.Act == OctLives::EAct::Walk ? MoveA.Get() : RestA.Get(); if (auto* F = Acts.Find(Names[(int32)Q.Act])) if (*F) A = *F; Play(A, true);
 }
-void AOctLife::NewPath() { FOctTown& T = FOctTown::Get(); const int32 A = Path.Num() ? Path.Last() : T.Nearest(GetActorLocation()); for (int32 k = 0; k < 6; ++k) { Path = T.Path(A, FMath::RandRange(0, T.Node.Num() - 1)); if (Path.Num() > 4) break; } At = 0; if (!Path.Num()) Path.Add(A); }
+/** The same for a cat, dog, deer or rabbit: OctBeasts.cpp decides, this shows it. */
+void AOctLife::Creature()
+{
+	AOctDirector* D = Dir(this); if (!D || Pack < 0 || Pack >= (int32)D->Beasts.B.size()) return; const OctLives::FBeast& Q = D->Beasts.B[Pack]; SetActorHiddenInGame(Q.bHidden); SetActorLocationAndRotation(FVector(Q.Pos.X, Q.Pos.Y, Q.Pos.Z), FRotator(0, FRotator::NormalizeAxis(Q.Yaw), 0)); if (Q.bHidden) return;
+	UAnimSequence* A = RestA; switch (Q.Do) { case OctLives::EDo::Walk: A = MoveA; break; case OctLives::EDo::Run: A = RunA ? RunA : MoveA; break; case OctLives::EDo::Sit: if (SitA) A = SitA; break; case OctLives::EDo::Graze: if (GrazeA) A = GrazeA; break; case OctLives::EDo::Petted: if (PetA) A = PetA; break; default: break; } Play(A, true);
+}
 void AOctLife::Tick(float Dt)
 {
 	Super::Tick(Dt); Phase += Dt; FOctTown& T = FOctTown::Get();
-	{ const FVector Here = GetActorLocation(); Pace = FMath::FInterpTo(Pace, (float)FMath::Min(FVector::Dist2D(Here, PaceWas) / FMath::Max(Dt, .001f), 400.), Dt, 8.f); PaceWas = Here; if (UOctAnim* I = Cast<UOctAnim>(Mesh->GetAnimInstance())) I->Rate = Now == MoveA ? OctClipRate(Pace, Natural(Kind)) : 1.f; } // feet keep step with the real ground speed
-	if (Greeting > 0 || bTurnBack) { FRotator R = GetActorRotation(); R.Yaw = FMath::FixedTurn(R.Yaw, Greeting > 0 ? GreetYaw : RestRot.Yaw, 260 * Dt); SetActorRotation(R); if (AOctDirector* D = Dir(this)) if (Who >= 0 && Who < (int32)D->Lives.P.size()) { D->Lives.P[Who].bHold = Greeting > 0; D->Lives.P[Who].Yaw = R.Yaw; } }
-	if (Greeting > 0) { Greeting -= Dt; if (Greeting <= 0) Play(RestA, true); return; }
+	{ const FVector Here = GetActorLocation(); Pace = FMath::FInterpTo(Pace, (float)FMath::Min(FVector::Dist2D(Here, PaceWas) / FMath::Max(Dt, .001f), 400.), Dt, 8.f); PaceWas = Here; if (UOctAnim* I = Cast<UOctAnim>(Mesh->GetAnimInstance())) { I->Rate = Now == MoveA ? OctClipRate(Pace, Natural(Kind)) : 1.f; I->Advance(Dt); } } // feet keep step with the real ground speed
+	if (Greeting > 0 || bTurnBack) { FRotator R = GetActorRotation(); const float To = Greeting > 0 ? GreetYaw : RestRot.Yaw, Gap = FMath::Abs(FMath::FindDeltaAngleDegrees(R.Yaw, To)); R.Yaw = FMath::FixedTurn(R.Yaw, To, FMath::Clamp(Gap * 5, 25.f, 220.f) * Dt); SetActorRotation(R); if (AOctDirector* D = Dir(this)) if (Who >= 0 && Who < (int32)D->Lives.P.size()) { OctLives::FPerson& Q = D->Lives.P[Who]; Q.bHold = Greeting > 0; Q.Yaw = R.Yaw; SetActorLocation(FVector(Q.Pos.X, Q.Pos.Y, Q.Pos.Z)); } }
+	if (Greeting > 0) { Greeting -= Dt; if (Greeting <= 0) { if (Mode == 1) Routine(); else Play(RestA, true); } return; }
 	if (bTurnBack && FMath::Abs(FMath::FindDeltaAngleDegrees(GetActorRotation().Yaw, RestRot.Yaw)) < 1) bTurnBack = false;
-	APawn* Pl = UGameplayStatics::GetPlayerPawn(this, 0); const FVector P = GetActorLocation(); const FVector H = Pl ? Pl->GetActorLocation() : FVector(1e7);
+	const FVector P = GetActorLocation();
 	if (Mode == 1) Routine();
 	else if (Mode == 2)
 	{
 		AOctDirector* D = Dir(this); Lift = FMath::FInterpTo(Lift, D && D->Awake > .4f ? 700.f : 0.f, Dt, .5f); const float A = Phase * Speed / Radius; const FVector N = Home + FVector(FMath::Cos(A) * Radius, FMath::Sin(A) * Radius * .8f, Height + Lift + 140 * FMath::Sin(A * 2.3f + Side)); SetActorRotation(FRotator(0, (N - P).Rotation().Yaw, 12)); SetActorLocation(N);
 	}
-	else if (Mode >= 3)
+	else if (Mode == 4) Creature();
+	else if (Mode == 3) // ducks and fish
 	{
-		const bool bFlee = Kind != TEXT("Cat") && Kind != TEXT("Dog") && Mode == 4 && FVector::Dist2D(P, H) < 520; if (bFlee) { Goal = P + (P - H).GetSafeNormal2D() * 900; Pause = 0; }
 		if (Pause > 0) { Pause -= Dt; Play(RestA, true); return; }
-		FVector To = Goal - P; To.Z = 0; const float V = Speed * (bFlee ? 2.6f : 1);
-		if (To.Size() < 30) { Pause = Mode == 3 ? 1 : Rnd(3, 10); for (int32 k = 0; k < 12; ++k) { Goal = Home + FVector(Rnd(-Radius, Radius), Rnd(-Radius, Radius), 0); if (Mode == 3 ? T.Canal(Goal.X, Goal.Y) < -90 : (T.Canal(Goal.X, Goal.Y) > 150 && (Kind == TEXT("Deer") || Kind == TEXT("Rabbit") ? T.Street(Goal.X, Goal.Y) > 150 : T.Street(Goal.X, Goal.Y) < -40))) break; Goal = P; } return; }
-		Play(MoveA, true); { FRotator Rt = GetActorRotation(); Rt.Yaw = FMath::FixedTurn(Rt.Yaw, To.Rotation().Yaw, 140 * Dt); SetActorRotation(Rt); if (FMath::Abs(FMath::FindDeltaAngleDegrees(Rt.Yaw, To.Rotation().Yaw)) > 60) return; } FVector N = P + To.GetSafeNormal() * V * Dt; if (Mode == 4) { FHitResult W; const FVector Dn = To.GetSafeNormal() * 65; if (T.Canal(N.X, N.Y) < 60 || GetWorld()->LineTraceSingleByChannel(W, P + FVector(0, 0, 35), P + Dn + FVector(0, 0, 35), ECC_Pawn)) { Goal = P; Pause = 1; return; } } N.Z = Kind == TEXT("Fish") ? Height + 12 * FMath::Sin(Phase * .7f + Side) : Mode == 3 ? -157 + 2 * FMath::Sin(Phase * 1.6f) : T.Ground(N.X, N.Y); SetActorLocation(N);
+		FVector To = Goal - P; To.Z = 0; if (To.Size() < 30) { Pause = 1; for (int32 k = 0; k < 12; ++k) { Goal = Home + FVector(Rnd(-Radius, Radius), Rnd(-Radius, Radius), 0); if (T.Canal(Goal.X, Goal.Y) < -90) break; Goal = P; } return; }
+		Play(MoveA, true); { FRotator Rt = GetActorRotation(); Rt.Yaw = FMath::FixedTurn(Rt.Yaw, To.Rotation().Yaw, 140 * Dt); SetActorRotation(Rt); if (FMath::Abs(FMath::FindDeltaAngleDegrees(Rt.Yaw, To.Rotation().Yaw)) > 60) return; }
+		FVector N = P + To.GetSafeNormal() * Speed * Dt; N.Z = Kind == TEXT("Fish") ? Height + 12 * FMath::Sin(Phase * .7f + Side) : -157 + 2 * FMath::Sin(Phase * 1.6f); SetActorLocation(N);
 	}
 }
 
@@ -312,8 +323,15 @@ void AOctDirector::People()
 		AOctLife* L = Person(i % 8, Gnd(FVector(Lives.P[i].Day.empty() ? T.Heart.X + 700 : Lives.P[i].Day[0].Pos.X, Lives.P[i].Day.empty() ? T.Heart.Y : Lives.P[i].Day[0].Pos.Y, 0)), 0, 1, MA + TEXT("MM_Idle")); L->Who = i; L->Speed = (float)Lives.P[i].Speed; for (const TCHAR* K : { TEXT("Wave"), TEXT("TalkA"), TEXT("TalkB"), TEXT("Drink"), TEXT("Sweep"), TEXT("WarmHands") }) L->Acts.Add(K, Ld<UAnimSequence>(GP + K));
 	}
 	auto Beast = [&](const FString& N, const FVector& P, int32 Mode, const FString& Mv, const FString& Rs, float Sp, float Rad) { FVector Q = P; if (Mode == 4) Q.Z = T.Ground(P.X, P.Y); AOctLife* L = Mk(Q, FMath::FRand() * 360, Mode); L->Kind = L->Name = N; const FString D = GA + TEXT("Animals/") + N + TEXT("/"); L->Setup(D + TEXT("SK_") + N, D + TEXT("AN_") + N + TEXT("_") + Mv, D + TEXT("AN_") + N + TEXT("_") + Rs, Sp, -90); L->Radius = Rad; L->Side = FMath::FRand() * 6; L->Mesh->SetCullDistance(Mode == 2 ? 40000 : 7000); return L; };
-	for (int32 i = 0; i < 11; ++i) Beast(i % 2 ? TEXT("Dog") : TEXT("Cat"), T.RandomStreetPoint(R, 1), 4, TEXT("Walk"), TEXT("Idle"), i % 2 ? 75 : 52, 700);
-	int32 nD = 0; for (int32 i = 0; i < 4000 && nD < 7; ++i) { const FVector P(R.FRandRange(500, 21000), -R.FRandRange(500, 17500), 0); const float S = T.Street(P.X, P.Y); if (S > 500 && S < 1600 && T.Canal(P.X, P.Y) > 500) { Beast(nD < 3 ? TEXT("Deer") : TEXT("Rabbit"), P, 4, nD < 3 ? TEXT("Walk") : TEXT("Hop"), TEXT("Graze"), nD < 3 ? 95 : 130, 800); ++nD; } }
+	std::vector<OctLives::FVec> Deer, Rabbits; for (int32 i = 0; i < 6000 && Deer.size() + Rabbits.size() < 7; ++i) // meadow outside the streets; the deer stand together
+	{
+		const bool bHerd = Deer.size() && Deer.size() < 3; const FVector P = bHerd ? FVector(Deer[0].X + R.FRandRange(-450, 450), Deer[0].Y + R.FRandRange(-450, 450), 0) : FVector(R.FRandRange(500, 21000), -R.FRandRange(500, 17500), 0); const float S = T.Street(P.X, P.Y); if (S > 500 && S < 1600 && T.Canal(P.X, P.Y) > 500 && W.Clear(P.X, P.Y, true, 60)) (Deer.size() < 3 ? Deer : Rabbits).push_back(V(Gnd(P)));
+	}
+	Beasts.Start(Lives, 6, 5, Deer, Rabbits, (unsigned)Seed); for (int32 i = 0; i < (int32)Beasts.B.size(); ++i)
+	{
+		const OctLives::FBeast& Q = Beasts.B[i]; const TCHAR* Names[] = { TEXT("Cat"), TEXT("Dog"), TEXT("Deer"), TEXT("Rabbit") }; const FString N = Names[(int32)Q.Kind]; AOctLife* L = Beast(N, FVector(Q.Pos.X, Q.Pos.Y, Q.Pos.Z), 4, N == TEXT("Rabbit") ? TEXT("Hop") : TEXT("Walk"), TEXT("Idle"), (float)Q.Speed, 0); L->Pack = i;
+		auto Clip = [&](const TCHAR* K) -> UAnimSequence* { const FString F = GA + TEXT("Animals/") + N + TEXT("/AN_") + N + TEXT("_") + K; return FPackageName::DoesPackageExist(F) ? Ld<UAnimSequence>(F) : nullptr; }; L->SitA = Clip(TEXT("Sit")); L->GrazeA = Clip(TEXT("Graze")); L->RunA = Clip(TEXT("Run")); L->PetA = Clip(TEXT("Pet"));
+	}
 	for (int32 i = 0; i < 9 && T.CanalPath.Num() > 12; ++i) { FVector P = T.CanalPath[(i + 2) * T.CanalPath.Num() / 12]; P.Z = -157; Beast(TEXT("Duck"), P, 3, TEXT("Swim"), TEXT("Swim"), 35, 900); }
 	for (int32 i = 0; i < 36 && T.CanalPath.Num() > 12; ++i) { FVector P = T.CanalPath[(i + 3) * T.CanalPath.Num() / 42] + FVector(Rnd(-160, 160), Rnd(-160, 160), 0); if (T.Canal(P.X, P.Y) > -70) continue; AOctLife* F = Beast(TEXT("Fish"), P, 3, TEXT("Swim"), TEXT("Swim"), 55, 700); F->Height = -Rnd(215, 420); F->Mesh->SetCullDistance(2600); }
 	for (int32 i = 0; i < 26; ++i) { const TCHAR* N = i < 14 ? TEXT("Pigeon") : i < 20 ? TEXT("Finch") : TEXT("Gull"); AOctLife* L = Beast(N, i < 14 ? T.Heart : i < 20 ? FVector(17200, -9700, 0) : FVector(15000, -9000, 0), 2, i > 19 && i % 2 ? TEXT("Glide") : TEXT("Fly"), TEXT("Fly"), i < 20 ? 620 : 480, 1500 + 130 * (i % 9)); L->Height = i < 20 ? 1500 + 70 * (i % 7) : 2600 + 90 * (i % 5); L->Phase = i < 14 ? i * .23f : i * .6f; }
@@ -350,7 +368,7 @@ void AOctDirector::Interact(AOctHero* H)
 		static const TMap<FString, FString> L = { {TEXT("Baker"),TEXT("Baker: Last loaves are still warm. Take one for the walk.")},{TEXT("Weaver"),TEXT("Weaver: That green suits you. Wool from the ridge, isn't it?")},{TEXT("Fisher"),TEXT("Fisher: The canal goes gold this time of day. I never catch a thing.")},{TEXT("Merchant"),TEXT("Merchant: Pears, pots, bread. Everything but bad news.")},{TEXT("Elder"),TEXT("Elder: Put your hand to the Heart. It beats a little slower at dusk.")},{TEXT("Gardener"),TEXT("Gardener: Mind the stepped beds. The beans are just up.")},{TEXT("Smith"),TEXT("Smith: Forge is banked. Even iron needs its evening.")},{TEXT("Traveller"),TEXT("Traveller: I meant to stay one night. That was spring.")} };
 		if (Best->Greeting <= 0) { Best->Greet(P); Act(TEXT("Wave")); Say(FString::Printf(TEXT("Hello_%d"), FMath::RandRange(0, 5)), Best->GetActorLocation() + FVector(0, 0, 150), .9f); } Line = L.FindRef(Best->Name); LineT = 5; return;
 	}
-	if (Best) { Act(TEXT("Pet")); Best->Pause = 4; Say(Best->Kind == TEXT("Cat") ? TEXT("Meow_1") : TEXT("Bark_0"), Best->GetActorLocation(), .7f); return; }
+	if (Best && (Best->Kind == TEXT("Cat") || Best->Kind == TEXT("Dog"))) { Act(TEXT("Pet")); Beasts.Pet(Best->Pack, OctLives::FVec{ P.X, P.Y, P.Z }); Say(Best->Kind == TEXT("Cat") ? TEXT("Meow_1") : TEXT("Bark_0"), Best->GetActorLocation(), .7f); return; }
 	const int32 Dr = InHouse >= 0 ? (FVector::Dist2D(P, RoomDoor) < 120 ? 0 : -1) : DoorAt(P); if (Dr >= 0 && Swap < 0 && VoidState == 0) { SwapTo = InHouse >= 0 ? -1 : Dr; Swap = 0; H->bLocked = true; Say(TEXT("Step_Wood_2"), P, .8f, .55f); if (APlayerController* PC = Cast<APlayerController>(H->GetController())) if (PC->PlayerCameraManager) PC->PlayerCameraManager->StartCameraFade(0, 1, .26f, FLinearColor::Black, false, true); return; }
 	if (VoidState == 0 && InHouse < 0 && FVector::Dist2D(P, T.Heart) < 520) { Act(TEXT("TouchHeart")); H->SetActorRotation(FRotator(0, (T.Heart - P).Rotation().Yaw, 0)); VoidFrom = P; VoidRot = H->GetActorRotation(); VoidCam = H->GetControlRotation(); VoidState = 1; Void = 0; H->bLocked = true; }
 }
@@ -396,7 +414,7 @@ void AOctDirector::Tick(float Dt)
 {
 	Super::Tick(Dt); Clock += Dt; LineT -= Dt; FOctTown& T = FOctTown::Get(); APawn* P = UGameplayStatics::GetPlayerPawn(this, 0); const FVector H = P ? P->GetActorLocation() : T.Heart;
 	BeatT += Dt; if (BeatT > 1.9f) { BeatT = 0; Say(TEXT("Heartbeat"), T.Heart + FVector(0, 0, 200), .8f); } const float Beat = FMath::Exp(-FMath::Square((BeatT - .12f) / .10f)) + .65f * FMath::Exp(-FMath::Square((BeatT - .46f) / .13f));
-	Reality(Dt); DayNight(Dt); House(Dt); { const OctLives::FVec Me{ H.X, H.Y, H.Z }; Lives.Step(FMath::Min(Dt, .1f), Hour, P && InHouse < 0 && VoidState == 0 ? &Me : nullptr); }
+	Reality(Dt); DayNight(Dt); House(Dt); { const OctLives::FVec Me{ H.X, H.Y, H.Z }; const OctLives::FVec* You = P && InHouse < 0 && VoidState == 0 ? &Me : nullptr; Lives.Step(FMath::Min(Dt, .1f), Hour, You); Beasts.Step(Lives, FMath::Min(Dt, .1f), Hour, You); }
 	if (Drops) { TArray<FTransform> X; X.Init(FTransform(FQuat::Identity, FVector(0, 0, -90000), FVector(.001)), 170); for (int32 i = DropP.Num() - 1; i >= 0; --i) { FVector4& D = DropP[i]; const bool bBub = D.W < 0; DropV[i].Z += (bBub ? 60 : -980) * Dt; if (bBub) DropV[i].Z = FMath::Min(DropV[i].Z, 90.); D.X += DropV[i].X * Dt; D.Y += DropV[i].Y * Dt; D.Z += DropV[i].Z * Dt; D.W += bBub ? Dt : -Dt; if ((bBub && (D.W >= 0 || D.Z > -156)) || (!bBub && D.W <= 0)) { DropP.RemoveAt(i); DropV.RemoveAt(i); } } for (int32 i = 0; i < FMath::Min(DropP.Num(), 170); ++i) X[i] = FTransform(FQuat::Identity, FVector(DropP[i].X, DropP[i].Y, DropP[i].Z), DropP[i].W < 0 ? FVector(.012 + .012 * FMath::Frac(i * .37)) : FVector(.006, .006, .015)); Drops->BatchUpdateInstancesTransforms(0, X, true, true, true); }
 	if (Wave >= 0) { Wave += Dt; Awake = FMath::Clamp(Wave * .8f, 0.f, 1.f) * FMath::Clamp((16 - Wave) / 5, 0.f, 1.f); if (Wave > 16) { Wave = -1; Awake = 0; } }
 	if (MPC) if (auto* I = GetWorld()->GetParameterCollectionInstance(MPC)) { I->SetScalarParameterValue(TEXT("Beat"), Beat); I->SetScalarParameterValue(TEXT("Awake"), Awake); I->SetScalarParameterValue(TEXT("Lamps"), 1 + .6f * Awake); I->SetScalarParameterValue(TEXT("Wind"), 1 + .25f * FMath::Sin(Clock * .21f)); I->SetScalarParameterValue(TEXT("WaveR"), Wave < 0 ? -10 : Wave * 14); }

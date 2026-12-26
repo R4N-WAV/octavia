@@ -40,10 +40,13 @@ t=R+'/.cache/lives';os.makedirs(t,exist_ok=True)
 if True:
     open(t+'/town.txt','w').write('\n'.join(o)+'\n');cc=shutil.which('g++') or shutil.which('clang++') or sys.exit('no C++ compiler found')
     subprocess.run([cc,'-std=c++17','-O2','-o',t+'/lives',R+'/Tools/check/lives_test.cpp',R+'/Source/Octavia/OctLives.cpp'],check=True)
+    subprocess.run([cc,'-std=c++17','-O2','-o',t+'/beasts',R+'/Tools/check/beasts_test.cpp',R+'/Source/Octavia/OctBeasts.cpp',R+'/Source/Octavia/OctLives.cpp'],check=True)
     q=[subprocess.Popen([t+'/lives',t+'/town.txt',R+'/Content/Data/fields.bin',str(days),str(people),str(s),t+f'/trail{s}'],stdout=subprocess.PIPE,text=True) for s in(46,1,2)]+[subprocess.Popen([t+'/lives',t+'/town.txt',R+'/Content/Data/fields.bin',str(days),str(people),'7',t+'/trail7','rough'],stdout=subprocess.PIPE,text=True)];bad=0 # three calm towns and one rough one, at once
     for s,p in zip((46,1,2,'7, rough'),q):out=p.communicate()[0];bad+=p.returncode!=0;print(f'--- seed {s}\n{out}',end='')
     open(t+'/diary.txt','w').write('\n'.join(l for l in subprocess.run([t+'/lives',t+'/town.txt',R+'/Content/Data/fields.bin','2',str(people),'46',t+'/trail',"diary"],stdout=subprocess.PIPE,text=True).stdout.split('\n') if l[4:5]==':'))
     if pic:
         from PIL import Image
         P=np.fromfile(t+'/trail46','<f4').reshape(-1,2)/100;I_=np.zeros((1080,1280));y=((-P[:,1]+8)*5).astype(int);x=((P[:,0]+8)*5).astype(int);k=(x>=0)&(y>=0)&(x<1280)&(y<1080);np.add.at(I_,(y[k],x[k]),1);Image.fromarray((255*(1-np.clip(np.log1p(I_)/6,0,1))).astype('u1')[::-1]).save(pic)
-    print('all days passed' if not bad else f'{bad} of 4 runs found problems');sys.exit(bad>0)
+    b=[subprocess.Popen([t+'/beasts',t+'/town.txt',R+'/Content/Data/fields.bin',str(min(days,3)),str(k)],stdout=subprocess.PIPE,text=True) for k in(1,2,3)]
+    for k,p in enumerate(b,1):out=p.communicate()[0];bad+=p.returncode!=0;print(f'--- animals {k}\n{out}',end='')
+    print('all days passed' if not bad else f'{bad} of 7 runs found problems');sys.exit(bad>0)
