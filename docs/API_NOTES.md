@@ -1,0 +1,22 @@
+# Unreal calls added by the night work, and how sure we are of each
+Epic's site could not be opened from the cloud machine. A search tool returned summaries of Epic's own reference pages, and that is what "confirmed" means here. None of this has been compiled.
+
+## Cross-fades (`OctAnim.h`, `OctAnim.cpp`)
+| Call | Confirmed |
+|---|---|
+| `UAnimInstance::CreateAnimInstanceProxy`, own proxy struct | yes: API page and Epic's Animation Optimization guide |
+| `FAnimInstanceProxy::PreUpdate(UAnimInstance*, float)`, `Evaluate(FPoseContext&)` returning true to skip the node graph | yes |
+| `UAnimSequence::GetAnimationPose(FAnimationPoseData&, const FAnimExtractContext&)` | yes |
+| `FAnimationPoseData(FPoseContext&)`, `FPoseContext(const FPoseContext&)` (new empty pose), `ResetToRefPose`, `Pose` | yes |
+| `ForEachBoneIndex`, `operator[]` on poses, `FTransform::BlendWith` | yes |
+| `USkeletalMeshComponent::SetAnimInstanceClass`, `GetAnimInstance`, `GetPlayLength`, `RateScale`, `bEnableRootMotion` | yes |
+| `FAnimExtractContext(double, bool, FDeltaTimeRecord, bool)` | the four parameters are, the engine version they belong to is not. **First suspect if the compiler complains.** |
+
+Unsure, from general knowledge only:
+- That a native `UAnimInstance` with no animation blueprint behind it is accepted by `SetAnimInstanceClass` (Epic's own Live Link instance is built this way).
+- That `SetSkeletalMesh` makes a new instance of the same class. The code is written to work whether it does or not.
+- That faces and clothes following by leader pose need nothing extra. They copy the body's finished pose, so they should not notice who made it.
+- That the default `DestroyAnimInstanceProxy` deletes a proxy made with `new`.
+- That a time gap while someone is off screen is passed on in one step. If not, a fade may finish a moment late.
+
+Known limits: animation curves are taken from the newest clip, not blended. Animation notifies on these clips are not fired; the game code does not use any.

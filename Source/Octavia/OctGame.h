@@ -43,7 +43,7 @@ public:
 	UPROPERTY() TObjectPtr<class USkeletalMeshComponent> Mesh;
 	UPROPERTY() TObjectPtr<UAnimSequence> MoveA; UPROPERTY() TObjectPtr<UAnimSequence> RestA; UPROPERTY() TObjectPtr<UAnimSequence> WaveA; UPROPERTY() TObjectPtr<UAnimSequence> Now;
 	bool bReal = false; FString Name, Kind; int32 Mode = 0; // 0 stay, 1 walk streets, 2 fly, 3 swim, 4 wander
-	TArray<int32> Path; int32 At = 0; float Speed = 120, Pause = 0, Greeting = 0, Phase = 0, Radius = 1000, Height = 1500, Lift = 0, Side = 0; FVector Home = FVector::ZeroVector, Goal = FVector::ZeroVector; FRotator RestRot = FRotator::ZeroRotator;
+	TArray<int32> Path; int32 At = 0; float Speed = 120, Pause = 0, Greeting = 0, Phase = 0, Radius = 1000, Height = 1500, Lift = 0, Side = 0, Pace = 0, GreetYaw = 0; bool bTurnBack = false; FVector PaceWas = FVector::ZeroVector; FVector Home = FVector::ZeroVector, Goal = FVector::ZeroVector; FRotator RestRot = FRotator::ZeroRotator;
 	struct FStop { float Hour; FVector Pos; float Yaw; FString Anim; bool bInside; }; TArray<FStop> Day; int32 Stop = -1; TArray<FVector> Way; int32 WayAt = 0; void Routine(float Dt); void WalkTo(const FVector& P); UPROPERTY() TMap<FString, TObjectPtr<UAnimSequence>> Acts; float Turn = 0, Stuck = 0; FVector Was = FVector::ZeroVector;
 };
 
