@@ -84,6 +84,16 @@ FVec FTown::StreetSpot(int MaxRank)
 {
 	FVec Q; for (int k = 0; k < 200; ++k) { const int n = Pick((int)W.Node.size()); if (W.Edge[n].empty() || W.Rank[n] > MaxRank) continue; if (Spot({ W.Node[n], 160, 160, 0 }, Q)) return Q; } return W.Node[W.Nearest(W.Heart)];
 }
+/** a free place on the bench of some seat alcove, with company if there is any */
+bool FTown::Bench(FStop& S)
+{
+	if (W.Seats.empty()) return false; for (int k = 0; k < 40; ++k)
+	{
+		const FPlace& X = W.Seats[Pick((int)W.Seats.size())]; const double a = X.Yaw + 180 + (Pick(5) - 2) * 26; const FVec V{ X.Pos.X + std::cos(a / Deg) * FPerson::SeatRing, X.Pos.Y + std::sin(a / Deg) * FPerson::SeatRing, 0 }; bool bOk = W.Clear(V.X, V.Y, true) && W.Reach(V), bMate = false; for (auto& T : Taken) { const double D = Dist(T, V); if (D < 65) bOk = false; else if (D < 200) bMate = true; } if (!bOk || (!bMate && k < 12 && Pick(2))) continue;
+		S.Pos = V; S.Pos.Z = W.Ground(V.X, V.Y); S.Yaw = YawTo(V, X.Pos); S.Act = bMate ? EAct::SitTalk : EAct::Sit; Taken.push_back(S.Pos); return true;
+	}
+	return false;
+}
 FStop FTown::DoorStop(int Door, bool bInside, const char* Why) const { FStop S; const FDoor& D = W.Doors[Door]; S.Pos = D.Pos; S.Pos.Z = W.Ground(S.Pos.X, S.Pos.Y); S.Yaw = std::atan2(-D.Out.Y, -D.Out.X) * Deg; S.bInside = bInside; S.Door = Door; S.Why = Why; return S; }
 double FTown::Hours(const FPerson& Q, const FVec& A, const FVec& B) const { double L = 0; const auto I = W.Path(W.Nearest(A), W.Nearest(B)); for (size_t i = 1; i < I.size(); ++i) L += Dist(W.Node[I[i - 1]], W.Node[I[i]]); return (L * 1.12 + 300) / Q.Speed / HourSeconds; }
 void FTown::Start(int People, unsigned Seed)
@@ -142,7 +152,7 @@ void FTown::Plan(int i)
 		case Fisher: Do(W.Landing, i % 2 ? EAct::Drink : EAct::Idle, Stay, "by the water"); break;
 		case Gardener: for (int k = 0; k < 2; ++k) Do({ StreetSpot(3), 120, 120, 0 }, EAct::Sweep, Stay / 2, "tending the gardens"); break;
 		case Smith: Do(W.Yard, EAct::Sweep, Stay, "in the yard", &W.Well); break;
-		case Elder: if (!W.Seats.empty()) { const FPlace& X = W.Seats[Pick((int)W.Seats.size())]; FStop S; if (Spot({ X.Pos, 70, 70, 0 }, S.Pos)) { S.Yaw = X.Yaw; S.Why = "resting in a seat wall"; Go(S, Stay); break; } } Do(W.Bell, EAct::Idle, Stay, "on the terrace"); break;
+		case Elder: { FStop B; if (bSeats && Bench(B)) { B.Why = "resting in a seat wall"; Go(B, Stay); break; } } if (!W.Seats.empty()) { const FPlace& X = W.Seats[Pick((int)W.Seats.size())]; FStop S; if (Spot({ X.Pos, 70, 70, 0 }, S.Pos)) { S.Yaw = X.Yaw; S.Why = "resting in a seat wall"; Go(S, Stay); break; } } Do(W.Bell, EAct::Idle, Stay, "on the terrace"); break;
 		default: Do(Pick(2) ? W.Bell : W.Outlook, EAct::Idle, Stay, "looking at the view"); break;
 		}
 	};
@@ -164,7 +174,7 @@ void FTown::Plan(int i)
 	if (T < 14) Errand(); if (T < 14.3) Work(Rnd(.4, .8)); Keep(1); if (T < 17) Errand(); if (T < 17.2) Errand();
 	// evening: the Heart, the inn, a seat wall, or a stroll, then home
 	T = std::max(T, Rnd(16.8, 17.8)); const int g = Pick(5);
-	if (g < 2) Do(Square, g ? EAct::TalkB : EAct::WarmHands, Rnd(.9, 1.6), "evening at the Heart", &W.Heart); else if (g == 2) Do(By(W.Inn, 260), EAct::Drink, Rnd(1, 1.8), "outside the inn"); else if (g == 3 && !W.Seats.empty()) { const FPlace& X = W.Seats[Pick((int)W.Seats.size())]; Do({ X.Pos, 90, 90, 0 }, EAct::Drink, Rnd(.8, 1.4), "evening in a seat wall"); } else Do({ StreetSpot(1), 100, 100, 0 }, EAct::Idle, .3, "evening stroll");
+	if (g < 2) Do(Square, g ? EAct::TalkB : EAct::WarmHands, Rnd(.9, 1.6), "evening at the Heart", &W.Heart); else if (g == 2) Do(By(W.Inn, 260), EAct::Drink, Rnd(1, 1.8), "outside the inn"); else if (FStop B; g == 3 && bSeats && Bench(B)) { B.Why = "evening in a seat wall"; Go(B, Rnd(.8, 1.4)); } else if (g == 3 && !W.Seats.empty()) { const FPlace& X = W.Seats[Pick((int)W.Seats.size())]; Do({ X.Pos, 90, 90, 0 }, EAct::Drink, Rnd(.8, 1.4), "evening in a seat wall"); } else Do({ StreetSpot(1), 100, 100, 0 }, EAct::Idle, .3, "evening stroll");
 	if (T < 20 && Pick(3)) Do(Pick(2) ? W.Market : W.Bell, i % 3 ? EAct::Drink : EAct::TalkA, Rnd(.6, 1.2), "evening company");
 	T = std::min(Clamp(std::max(T, Rnd(20.2, 21.6)), 20, 22), 23.4 - Hours(Q, Cur, W.Doors[Q.Home].Pos)); { FStop S = DoorStop(Q.Home, true, "home for the night"); S.Hour = T; D.push_back(S); }
 	for (size_t k = 1; k < D.size(); ++k) if (D[k].Hour > T) D[k].Hour = T; // a day that ran late is cut short, never past bedtime
@@ -206,16 +216,17 @@ void FTown::Step(double Dt, double Hour, const FVec* Player)
 	{
 		FPerson& Q = P[i]; if (Q.Day.empty()) continue; Q.Hello = std::max(0., Q.Hello - Dt); if (Q.bHold) { Q.bPlace |= bLeap; Q.Spin = 0; Coast(Q, Dt); Settle(Q, Dt); continue; } // she is talking to them: the game turns them to her
 		int S = (int)Q.Day.size() - 1; for (int k = 0; k < (int)Q.Day.size(); ++k) if (Hour >= Q.Day[k].Hour) S = k;
-		if ((bLeap || Q.bPlace) && Q.Stop != S) { Q.Stop = -1; Q.Chat = Q.Pace = 0; } Q.bPlace = false; if (S != Q.Stop && Q.Stop >= 0 && Routes-- <= 0) S = std::min(Q.Stop, (int)Q.Day.size() - 1);
+		if ((bLeap || Q.bPlace) && Q.Stop != S) { Q.Stop = -1; Q.Chat = Q.Pace = Q.Seat = 0; } Q.bPlace = false; if (S != Q.Stop && Q.Stop >= 0 && Routes-- <= 0) S = std::min(Q.Stop, (int)Q.Day.size() - 1);
 		const FStop& G = Q.Day[S]; if (S != Q.Stop) { const bool bFirst = Q.Stop < 0; Q.Stop = S; if (bFirst) { Q.Pos = G.Pos; Q.Yaw = G.Yaw; Q.Way.clear(); Q.Off.clear(); Q.At = 0; } else if (Dist(Q.Pos, G.Pos) > 5) Walk(Q, G); else if (Q.Walking()) Q.At = (int)Q.Way.size(); }
 		if (Q.Chat > 0) // a word in passing
 		{
 			Q.Chat -= Dt; Coast(Q, Dt); Settle(Q, Dt); Q.bHidden = false; TurnEased(Q.Yaw, Q.Spin, YawTo(Q.Pos, P[Q.ChatWith].Pos), 210, Dt); Q.Act = Q.Pace > 30 ? EAct::Walk : i < Q.ChatWith ? EAct::Wave : EAct::TalkB; continue;
 		}
-		if (Q.Walking()) { Q.bHidden = false; Move(i, Dt, Player); continue; }
+		if (Q.Walking()) { Q.bHidden = false; if (Q.Seat > 0) { Q.Seat = std::max(0., Q.Seat - Dt / .9); Q.Act = EAct::Idle; Q.Mark = Q.Pos; Q.Since = 0; continue; } Move(i, Dt, Player); continue; } // up first, then off
 		Q.bHidden = G.bInside; if (Q.bHidden) Q.Pace = 0; Coast(Q, Dt); Settle(Q, Dt); Q.Act = G.Act; double Face = G.Yaw;
 		if (G.With >= 0) { const FPerson& O = P[G.With]; const bool bThere = !O.bHidden && !O.Walking() && Dist(O.Pos, Q.Pos) < 200; if (bThere) Face = YawTo(Q.Pos, O.Pos); else Q.Act = EAct::Idle; } // wait for the friend before talking
 		if (!G.bInside) TurnEased(Q.Yaw, Q.Spin, Face, 150, Dt);
+		if (G.Act == EAct::Sit || G.Act == EAct::SitTalk) { if (Q.Pace <= 0 && std::fabs(Delta(Q.Yaw, Face)) < 6) Q.Seat = std::min(1., Q.Seat + Dt / .9); if (Q.Seat <= 0) Q.Act = EAct::Idle; } else Q.Seat = 0;
 	}
 }
 /** the last steps of somebody who has decided to stop */

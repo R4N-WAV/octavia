@@ -9,7 +9,7 @@ namespace OctLives
 {
 struct FVec { double X = 0, Y = 0, Z = 0; };
 inline constexpr double Deg = 57.29577951308232; inline double Dist(const FVec& A, const FVec& B) { return std::hypot(A.X - B.X, A.Y - B.Y); } inline double YawTo(const FVec& A, const FVec& B) { return std::atan2(B.Y - A.Y, B.X - A.X) * Deg; }
-enum class EAct : int { Idle, Walk, Wave, TalkA, TalkB, Drink, Sweep, WarmHands, Num };
+enum class EAct : int { Idle, Walk, Wave, TalkA, TalkB, Drink, Sweep, WarmHands, Sit, SitTalk, Num };
 enum ETrade : int { Baker, Weaver, Fisher, Merchant, Elder, Gardener, Smith, Traveller, TradeNum }; // same order as the game's list of people
 struct FDoor { FVec Pos, Out; };
 struct FSolid { double X, Y, Yaw, HalfX, HalfY; double C = 1, S = 0; }; // C, S: filled by Prepare
@@ -40,12 +40,15 @@ struct FPerson
 	// state, read by the game every frame. Pace is the real speed over the ground, so the walk clip can be matched to it
 	FVec Pos; double Yaw = 0, Pace = 0; EAct Act = EAct::Idle; bool bHidden = false, bHold = false;
 	int Stop = -1, At = 0; std::vector<FVec> Way; std::vector<bool> Off; double Go = 0, Spin = 0, Lean = 0, Stuck = 0, Chat = 0, Hello = 0; int ChatWith = -1; double Push = 0, Again = 0; bool bPlace = false; double Since = 0; FVec Mark; // Push: seconds left of squeezing past. Again: seconds in which a second failure counts as being blocked. bPlace: the clock was moved while they were held. // for how long they have been within half a metre of Mark while trying to walk
+	double Seat = 0; // 0 on their feet, 1 sitting: they stop in front of the bench, turn round, then ease back onto it, and stand up before they leave
+	FVec Shown() const { const double e = Seat * Seat * (3 - 2 * Seat) * SeatBack; return { Pos.X - std::cos(Yaw / Deg) * e, Pos.Y - std::sin(Yaw / Deg) * e, Pos.Z }; } // where to draw them
+	static constexpr double SeatRing = 178, SeatBack = 38; // standing place and slide back, from the middle of a seat alcove: the bench runs from 1.92 to 2.39 m (nook() in world_props.py)
 	bool Walking() const { return At < (int)Way.size(); }
 };
 class FTown
 {
 public:
-	FWorld W; std::vector<FPerson> P;
+	FWorld W; std::vector<FPerson> P; bool bSeats = true; // false if the sitting clips are missing: people then stand in the alcoves
 	void Start(int People, unsigned Seed); // homes, households and friends, then the first day. The same seed always gives the same town and the same days
 	void NewDay();                         // same people, different errands: Step then agrees one meeting or plans one person a frame, so midnight costs nothing visible
 	void Step(double Dt, double Hour, const FVec* Player);
@@ -55,6 +58,6 @@ private:
 	double Rnd(double A, double B); int Pick(int N);
 	bool Spot(const FPlace& In, FVec& Out, double Gap = 100); FVec StreetSpot(int MaxRank); FStop DoorStop(int Door, bool bInside, const char* Why) const;
 	double Hours(const FPerson& Q, const FVec& A, const FVec& B) const;
-	void Walk(FPerson& Q, const FStop& G); void Move(int i, double Dt, const FVec* Player); void Coast(FPerson& Q, double Dt) const; void Settle(FPerson& Q, double Dt) const;
+	void Walk(FPerson& Q, const FStop& G); void Move(int i, double Dt, const FVec* Player); void Coast(FPerson& Q, double Dt) const; void Settle(FPerson& Q, double Dt) const; bool Bench(FStop& S);
 };
 }

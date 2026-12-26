@@ -13,10 +13,13 @@ order=[];q=[b for b in arm.pose.bones if b.parent is None]
 while q:b=q.pop(0);order.append(b.name);q+=list(b.children)
 par={b.name:(b.parent.name if b.parent else None) for b in arm.pose.bones}
 MW=arm.matrix_world.to_3x3().normalized();Mi=MW.inverted()
+def gap(M,k):
+    """metres between a hand or elbow and the skin of the trunk, taken as a 13 cm wide, flattened column from hips to chest. A pointer for the eye, not a verdict"""
+    s=arm.matrix_world.to_scale()[0];a,b,p=[M[x].translation*s for x in('pelvis','spine_05',k)];t=min(max((p-a).dot(b-a)/max((b-a).dot(b-a),1e-9),0),1);d=MW@(p-a-(b-a)*t);return math.hypot(d.x,d.y*1.25)-.13-(.04 if 'hand' in k else .045) if .02<t<.98 else 9.
 def make(name,sec,fn):
     """fn(t,s) -> {bone:(rx,ry,rz[, (dx,dy,dz) metres])} rotations in world axes (x right-left, y front-back, z up) layered over breathing idle"""
     if os.environ.get("OCT_ONLY") and name not in os.environ["OCT_ONLY"].split():return
-    ac=bpy.data.actions.new(name);arm.animation_data.action=ac;n=int(sec*30);sc.frame_start,sc.frame_end=0,n
+    ac=bpy.data.actions.new(name);arm.animation_data.action=ac;n=int(sec*30);sc.frame_start,sc.frame_end=0,n;near=(9e9,0,'')
     for f in range(n+1):
         P=fn(f/n,f/30);B=base[int(f%max(n0,1))];new={}
         for k in order:
@@ -25,9 +28,10 @@ def make(name,sec,fn):
                 a=P[k];rot=(Mi@Euler([math.radians(x) for x in a[:3]],'XYZ').to_matrix()@MW).to_4x4();h=M.translation.copy();M=rot@M;M.translation=h
                 if len(a)>3:M.translation+=Mi@Vector(a[3])/arm.matrix_world.to_scale()[0]
             new[k]=M
+        near=min([near]+[(gap(new,k),f/30,k) for k in('hand_l','hand_r','lowerarm_l','lowerarm_r')])
         for k in order:
             b=arm.pose.bones[k];rl=b.bone.matrix_local;L=(rl.inverted()@new[k]) if par[k] is None else ((b.parent.bone.matrix_local.inverted()@rl).inverted()@(new[par[k]].inverted()@new[k]));lo,ro,_=L.decompose();b.rotation_mode='QUATERNION';b.location=lo;b.rotation_quaternion=ro;b.scale=(1,1,1);b.keyframe_insert('location',frame=f);b.keyframe_insert('rotation_quaternion',frame=f)
-    bpy.ops.object.select_all(action='DESELECT');arm.select_set(True);bpy.context.view_layer.objects.active=arm;bpy.ops.export_scene.fbx(filepath=OUT+f'\\AN_P_{name}.fbx',use_selection=True,object_types={'ARMATURE'},add_leaf_bones=False,bake_anim=True,bake_anim_use_all_actions=False,bake_anim_use_nla_strips=False,bake_anim_force_startend_keying=True,bake_anim_simplify_factor=0);print('ANIM',name,sec,flush=True)
+    bpy.ops.object.select_all(action='DESELECT');arm.select_set(True);bpy.context.view_layer.objects.active=arm;bpy.ops.export_scene.fbx(filepath=OUT+f'\\AN_P_{name}.fbx',use_selection=True,object_types={'ARMATURE'},add_leaf_bones=False,bake_anim=True,bake_anim_use_all_actions=False,bake_anim_use_nla_strips=False,bake_anim_force_startend_keying=True,bake_anim_simplify_factor=0);print('ANIM',name,sec,'closest to the body:',near[2],'%.0f cm at %.1f s'%(near[0]*100,near[1])+('  <- likely inside the clothes' if near[0]<.02 else ''),flush=True)
 env=lambda t,a=.12:step(0,a,t)*step(1,1-a,t)
 make('TalkA',6,lambda t,s:(lambda e:{'upperarm_r':(-26*e+7*S(t*3)*e,-6*e,0),'lowerarm_r':(-58*e+14*S(t*3+.12)*e,0,18*S(t*2)*e),'hand_r':(0,24*S(t*3+.2)*e,0),'head':(5*S(t*4)*e,0,9*S(t*1.0)*e),'spine_03':(2*S(t*2)*e,0,5*S(t)*e),'upperarm_l':(-6*e,3*e,0)})(env(t)))
 make('TalkB',7,lambda t,s:(lambda e:{'upperarm_r':(-20*e+6*S(t*2)*e,-14*e,0),'upperarm_l':(-20*e+6*S(t*2+.5)*e,14*e,0),'lowerarm_r':(-52*e+16*S(t*3)*e,0,-10*e),'lowerarm_l':(-52*e+16*S(t*3+.45)*e,0,10*e),'hand_l':(0,-20*S(t*3)*e,0),'hand_r':(0,20*S(t*3)*e,0),'head':(4*S(t*5)*e,6*S(t*2)*e,-10*S(t)*e),'spine_02':(3*S(t*1)*e,0,0)})(env(t)))

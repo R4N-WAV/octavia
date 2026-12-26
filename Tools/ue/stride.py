@@ -11,7 +11,7 @@ def world(): # the setting's name in Python differs between engine versions
 s=need(A);T=s.get_play_length();X=unreal.AnimPoseExtensions;W=world();o=unreal.AnimPoseEvaluationOptions();n=120;feet={'ball_l':[],'ball_r':[],'root':[]}
 for i in range(n+1):
     p=X.get_anim_pose_at_time(s,min(T*i/n,T-1e-4),o)
-    for b in feet:t=X.get_bone_pose(p,b,W).translation;feet[b].append((t.x,t.y,t.z))
+    for b in feet:t=p.get_bone_pose(b,W).translation;feet[b].append((t.x,t.y,t.z))
 r=feet['root'];gone=((r[-1][0]-r[0][0])**2+(r[-1][1]-r[0][1])**2)**.5;log('clip',round(T,3),'s, root travels',round(gone,1),'cm')
 V=[]
 for b in('ball_l','ball_r'):

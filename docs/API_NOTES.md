@@ -1,4 +1,10 @@
 # Unreal calls added by the night work, and how sure we are of each
+**If the build stops, look here first, in this order:**
+1. `FAnimExtractContext(double, bool, FDeltaTimeRecord, bool)` in `OctAnim.cpp`: the argument list may have changed by 5.9. The engine's own `AnimSingleNodeInstanceProxy.cpp` shows the current form.
+2. `FPoseContext Old(Out)` and `FAnimationPoseData D(To)`: meant to make an empty pose beside the first one.
+3. `for (auto& KV : J->Values)` in `Natural()`: written the same way as the older loops in `LoadHouses`.
+
+`Tools/check/compile.py` builds every game file against small stand-ins (`Tools/check/ue`). It accepts the last version known to build on the PC (37d66c4) and caught mistakes planted on purpose. It cannot know what 5.9 changed.
 Epic's site could not be opened from the cloud machine. A search tool returned summaries of Epic's own reference pages, and that is what "confirmed" means here. None of this has been compiled.
 
 ## Cross-fades (`OctAnim.h`, `OctAnim.cpp`)
@@ -17,7 +23,7 @@ Unsure, from general knowledge only:
 - That `SetSkeletalMesh` makes a new instance of the same class. The code is written to work whether it does or not.
 - That faces and clothes following by leader pose need nothing extra. They copy the body's finished pose, so they should not notice who made it.
 - That the default `DestroyAnimInstanceProxy` deletes a proxy made with `new`.
-- That a time gap while someone is off screen is passed on in one step. If not, a fade may finish a moment late.
+- Settled: fades now run on the owner's tick (`UOctAnim::Advance`), so it no longer matters how the engine passes time to people off screen. `PreUpdate` only copies the layers for the worker thread.
 
 Known limits: animation curves are taken from the newest clip, not blended. Animation notifies on these clips are not fired; the game code does not use any.
 
@@ -26,3 +32,14 @@ No new engine calls: the same `UBoxComponent` boxes as before, with sizes from a
 
 ## Daily lives (`OctLives.h/.cpp`, `AOctLife::Routine`, `AOctDirector::People`)
 `OctLives` is plain C++ with no engine calls; it is compiled and run by `Tools/check/lives.py`. The small part that connects it to the game was only checked for broken syntax. It uses calls already present in this project (`SetActorHiddenInGame`, `SetActorLocationAndRotation`, `FindRef`, `TransformPosition`). `FTransform::Rotator()` is confirmed in Epic's reference.
+
+## Later additions
+| Call | Confirmed |
+|---|---|
+| `UAnimSequence::GetPlayLength` for the length of a greeting | yes |
+| `TArray::Sort()` on floats, `FMath::CeilToInt` | long-standing core functions, from general knowledge |
+| Console command `csvprofile start` / `stop` (only with `-OctCsv`) | from general knowledge; if it does nothing, no file appears and nothing else changes |
+| Python `AnimPoseExtensions.get_anim_pose_at_time`, `AnimPose.get_bone_pose` in `Tools/ue/stride.py` | yes: Epic's Python API pages, and `Tools/ue/bones.py` already uses both |
+| Python `AnimPoseSpaces.WORLD` | not confirmed; the script tries other names and says so if none fits |
+
+Pages used: [FAnimInstanceProxy](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Engine/FAnimInstanceProxy), [UAnimInstance](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Engine/UAnimInstance), [FAnimExtractContext](https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Engine/FAnimExtractContext), [AnimPoseExtensions](https://dev.epicgames.com/documentation/en-us/unreal-engine/python-api/class/AnimPoseExtensions). They were read through search summaries: Epic's site itself could not be opened.
