@@ -18,24 +18,30 @@ def face(W,z,sh,st,rng,near,win=True):
     rail=z+.95
     if st=='band':
         n=max(3,int((W-.9)/.52));bw=min(n*.52,W-.6);x0=(W-bw)/2
-        if win:band(p,x0,x0+bw,rail+.08,sh-1.35,n)
+        b=band(p,x0,x0+bw,rail+.08,sh-1.35,n) if win else 1
         p.beam('timber',(.1,rail),(W-.1,rail),.13,*yb)
         for x in np.arange(.45,W-.2,.42 if near else .9):p.beam('timber',(x,z+.24),(x,rail),.08,-.035,.05)
         for x in(x0-.05,x0+bw+.05):p.beam('timber',(x,z+.2),(x,z+sh-.1),.15,*yb)
+        if b is None or b!=1 and b[0]>rail+.2: # window left out or raised: carry the studs up so the wall is not a blank patch
+            for x in np.arange(.45,W-.2,.42 if near else .9):
+                if x0<x<x0+bw:p.beam('timber',(x,rail),(x,b[0]-.12 if b else z+sh-.1),.08 if b else .12,-.035,.05)
     elif st=='close':
         n=max(1,round(W/2.8));c=[W*(i+.5)/n for i in range(n)]
         for x in np.arange(.6,W-.3,.62 if near else 1.0):
             if not win or all(abs(x-q)>.62 for q in c):p.beam('timber',(x,z+.2),(x,z+sh-.1),.12,-.035,.05)
             else:p.beam('timber',(x,z+.2),(x,rail),.12,-.035,.05)
         if win:
-            for q in c:band(p,q-.52,q+.52,rail+.05,sh-1.3,2)
+            for q in c:
+                b=band(p,q-.52,q+.52,rail+.05,sh-1.3,2)
+                if b is None or b[0]>rail+.2: # left out or raised: carry the studs up so the wall is not a blank patch
+                    for x in np.arange(.6,W-.3,.62 if near else 1.0):
+                        if abs(x-q)<=.62:p.beam('timber',(x,rail),(x,b[0]-.12 if b else z+sh-.1),.12,-.035,.05)
     else: # arch braces and crosses
         n=max(2,round(W/1.5));xs=np.linspace(.1,W-.1,n+1);p.beam('timber',(.1,rail),(W-.1,rail),.14,*yb);ph=rng.integers(0,2)
         for x in xs[1:-1]:p.beam('timber',(x,z+.2),(x,z+sh-.1),.16,*yb)
         for i in range(n):
             u,v_=xs[i],xs[i+1];m=(u+v_)/2
-            if win and (i+ph)%2==0:band(p,u+.17,v_-.17,rail+.08,sh-1.35,max(2,round((v_-u-.34)/.5)))
-            else:
+            if not(win and (i+ph)%2==0 and band(p,u+.17,v_-.17,rail+.08,sh-1.35,max(2,round((v_-u-.34)/.5)))): # no window here, or it was left out: braces
                 for f0,f1 in((u,v_),(v_,u)):p.beam('timber',(f0,rail),(m,z+sh-.15),.13,*yb,.12*(1 if f1>f0 else -1))
             p.beam('timber',(u,z+.24),(v_,rail),.11,-.045,.05);p.beam('timber',(v_,z+.24),(u,rail),.11,-.044,.05)
     return p
@@ -100,7 +106,7 @@ def door(p,x,y,near):
     for f in(-1,1):
         for i in range(5):p.box('stone',x+f*(r+.14)-.14-(.05 if i%2 else 0),x+f*(r+.14)+.14+(.05 if i%2 else 0),y-.13,y+.05,.05+i*.32,.05+i*.32+.3)
     for i in range(4):xx=x-r+2*r*(i+1)/5;p.box('stone',xx-.008,xx+.008,y-.047,y-.035,.12,1.95)
-    p.box('stone',x-.95,x+.95,y-.75,y,-.6,.1);p.box('stone',x-1.1,x+1.1,y-1.05,y,-.6,-.05)
+    p.box('stone',x-.95,x+.95,y-.75,y,-1.1,.1);p.box('stone',x-1.1,x+1.1,y-1.05,y,-1.1,-.05) # deep enough to meet the street on a slope
 def shop(p,x0,x1,y):
     n=max(3,int((x1-x0)/.5));b=band(p,x0,x1,.95,1.15,n,y,room=.25)
     if b:p.box('timber',x0-.1,x1+.1,y-.45,y,b[0]-.19,b[0]-.11)

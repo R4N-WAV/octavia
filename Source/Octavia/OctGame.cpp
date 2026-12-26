@@ -289,6 +289,7 @@ void AOctDirector::Props()
 		{ TEXT("Stall_Pottery"), { FBox(FVector(-130, -22, 0), FVector(130, 87, 212)), FBox(FVector(-130, -87, 0), FVector(-114, -71, 250)), FBox(FVector(114, -87, 0), FVector(130, -71, 250)) } },
 		{ TEXT("HandCart"), { FBox(FVector(-70, -124, 0), FVector(70, 100, 126)) } },
 		{ TEXT("Well"), { FBox(FVector(-112, -60, 0), FVector(112, 60, 280)), FBox(FVector(-60, -112, 0), FVector(60, 112, 100)) } } };
+	const int32 NookN = 9;
 	for (auto& KV : T.Instances)
 	{
 		const FString& N = KV.Key; UStaticMesh* S = M(N); if (!S || !KV.Value.Num()) continue; const FBox B = S->GetBoundingBox();
@@ -296,7 +297,8 @@ void AOctDirector::Props()
 		const bool bGrass = N.StartsWith(TEXT("Grass")) || N == TEXT("Reeds"); UInstancedStaticMeshComponent* C = bGrass ? NewObject<UHierarchicalInstancedStaticMeshComponent>(this) : NewObject<UInstancedStaticMeshComponent>(this);
 		C->SetStaticMesh(S); C->SetupAttachment(RootComponent); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); if (bGrass) { C->SetCastShadow(false); C->bAffectDistanceFieldLighting = false; C->SetCullDistances(3500, 6500); } if (bGrass || N.StartsWith(TEXT("Tree")) || N.StartsWith(TEXT("Conifer")) || N.StartsWith(TEXT("Bush")) || N.StartsWith(TEXT("Ivy"))) Plants.Add(C); C->RegisterComponent(); C->AddInstances(KV.Value, false, true);
 		const bool bTree = N.StartsWith(TEXT("Tree")) || N.StartsWith(TEXT("Conifer")), bPost = N == TEXT("LampPost");
-		if (const TArray<FBox>* Bs = Body.Find(N)) { for (auto& X : KV.Value) for (const FBox& b : *Bs) Box(X, b, 0); } else if (Solid.Contains(N) && N != TEXT("Nook")) for (auto& X : KV.Value) Box(X, B, 0); else if (bPost) for (auto& X : KV.Value) if (T.Street(X.GetLocation().X, X.GetLocation().Y) < 400) Box(X, FBox(FVector(-13, -13, 0), FVector(13, 13, 300)), 13); if (bTree) for (auto& X : KV.Value) if (T.Street(X.GetLocation().X, X.GetLocation().Y) < 1200) Box(X, FBox(FVector(-20, -20, 0), FVector(20, 20, 260)), 20);
+		if (N == TEXT("Nook")) for (auto& X : KV.Value) for (int32 k = 0; k < NookN; ++k) { const float a = PI * (.09f + .82f * (k + .5f) / NookN); Box(FTransform(FRotator(0, -FMath::RadiansToDegrees(a), 0), FVector(FMath::Cos(a) * 274, -FMath::Sin(a) * 274, 0)) * X, FBox(FVector(-23, -40, -30), FVector(23, 40, 136)), 0); } // the curved stone back, following Tools/art/world_props.py nook(); the seat itself stays open
+		else if (const TArray<FBox>* Bs = Body.Find(N)) { for (auto& X : KV.Value) for (const FBox& b : *Bs) Box(X, b, 0); } else if (Solid.Contains(N) && N != TEXT("Nook")) for (auto& X : KV.Value) Box(X, B, 0); else if (bPost) for (auto& X : KV.Value) if (T.Street(X.GetLocation().X, X.GetLocation().Y) < 400) Box(X, FBox(FVector(-13, -13, 0), FVector(13, 13, 300)), 13); if (bTree) for (auto& X : KV.Value) if (T.Street(X.GetLocation().X, X.GetLocation().Y) < 1200) Box(X, FBox(FVector(-20, -20, 0), FVector(20, 20, 260)), 20);
 	}
 	for (const TCHAR* K : { TEXT("Reeds"), TEXT("Grass_B"), TEXT("Rock_0"), TEXT("Rock_1") }) if (UStaticMesh* S = M(K)) // the canal bed: weed beds, meadow grass and boulders
 	{

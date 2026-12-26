@@ -10,7 +10,9 @@ def band(p,x0,x1,z,h,n,y=0,sill=True,room=0):
     if b:_b(p,x0,x1,*b,n,y,sill);p.marks.append(('win',((x0+x1)/2,y-.16,b[0]-.1),(0,-1,0),(float(x1-x0),k,b[1],room)))
     return b
 def chimney(p,x,y,z0,z1,near):_c(p,x,y,z0,z1,near);p.marks.append(('smoke',(x,y,z1+.6),(0,0,1),1.))
-def door(p,x,y,near):_d(p,x,y,near);p.marks.append(('door',(x,y,1.),(0,-1,0),1.))
+def door(p,x,y,near):
+    z=FIT.next_door();q=Part();_d(q,x,y,near)
+    p.merge(q,(0,0,z));p.marks.append(('door',(x,y,1.+z),(0,-1,0),1.))
 hs.band,hs.chimney,hs.door=band,chimney,door
 def smp(G,e,n):
     e=np.asarray(e,float);n=np.asarray(n,float);x=np.clip((e+O)*2,0,G.shape[1]-1.001);y=np.clip((n+O)*2,0,G.shape[0]-1.001);i,j=np.floor(y).astype(int),np.floor(x).astype(int);fy,fx=y-i,x-j;return G[i,j]*(1-fy)*(1-fx)+G[i+1,j]*fy*(1-fx)+G[i,j+1]*(1-fy)*fx+G[i+1,j+1]*fy*fx
@@ -131,4 +133,4 @@ for s_ in(x0+1.6,x1-1.6):
     for yy in(yb-.9,yb+.9):p.beam('timber',(s_+(-1.2 if s_<116 else 1.2),bz-1.6),(s_+(.5 if s_<116 else -.5),bz-.25),.22,yy-.1,yy+.1,.12 if s_<116 else -.12)
 cw.merge(p);flush('SM_Stonework',cw)
 ob=kit.to_mesh('SM_Collision',COL);kit.export([ob],OUT+'/SM_Collision.fbx')
-json.dump([[m[0]]+[round(float(x),3) for x in m[1:]] for m in marks],open(W+'/marks.json','w'));print('LOW WINDOWS changed in',len(FIT.log),'buildings: raised or shortened',sum(q[1] for q in FIT.log),'left out',sum(q[2] for q in FIT.log),FIT.log);print('MARKS',len(marks),'BRIDGES',[b[0] for b in BR])
+json.dump([[m[0]]+[round(float(x),3) for x in m[1:]] for m in marks],open(W+'/marks.json','w'));print('DOORS raised to street level',FIT.doors);print('LOW WINDOWS changed in',len(FIT.log),'buildings: raised or shortened',sum(q[1] for q in FIT.log),'left out',sum(q[2] for q in FIT.log),FIT.log);print('MARKS',len(marks),'BRIDGES',[b[0] for b in BR])
