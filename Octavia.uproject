@@ -1,0 +1,55 @@
+{
+ "FileVersion": 3,
+ "EngineAssociation": "5.9",
+ "Category": "",
+ "Description": "Octavia, a small town that grew around a living heart",
+ "Modules": [
+  {
+   "Name": "Octavia",
+   "Type": "Runtime",
+   "LoadingPhase": "Default"
+  }
+ ],
+ "Plugins": [
+  {
+   "Name": "PythonScriptPlugin",
+   "Enabled": true,
+   "TargetAllowList": [
+    "Editor"
+   ]
+  },
+  {
+   "Name": "EditorScriptingUtilities",
+   "Enabled": true,
+   "TargetAllowList": [
+    "Editor"
+   ]
+  },
+  {
+   "Name": "EnhancedInput",
+   "Enabled": true
+  },
+  {
+   "Name": "HairStrands",
+   "Enabled": true
+  },
+  {
+   "Name": "AlembicHairImporter",
+   "Enabled": true,
+   "TargetAllowList": [
+    "Editor"
+   ]
+  },
+  {
+   "Name": "MetaHumanCharacter",
+   "Enabled": true
+  },
+  {
+   "Name": "ProceduralMeshComponent",
+   "Enabled": true
+  }
+ ],
+ "TargetPlatforms": [
+  "Windows"
+ ]
+}

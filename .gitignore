@@ -1,5 +1,6 @@
-node_modules
-dist
-test-results
-playwright-report
-.vsco-cache
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+.vs/
+*.sln
