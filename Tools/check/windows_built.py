@@ -7,10 +7,10 @@ AHEAD=.8   # how far out from the wall the ground counts, metres
 ART=os.path.abspath(sys.argv[sys.argv.index('--art')+1]) if '--art' in sys.argv else None
 def ground(G):
     """height of the real ground triangles, 'path' sheet of SM_Ground, looked up in its own grid cells"""
-    V=G.parts['SM_Ground'].v['path'][0];T=np.load(R+'/SourceArt/World/town.npz');ny,nx=T['ground'].shape;Z=V[:,2].reshape(ny,nx)
+    V=G.parts['SM_Ground'].v['path'][0];T=np.load(R+'/SourceArt/World/town.npz');ny,nx=T['ground'].shape;Z=V[:,2].reshape(ny,nx);C=T['csdf']
     def f(e,n):
-        x=np.clip((np.asarray(e)+8)*2,0,nx-1.001);y=np.clip((np.asarray(n)+8)*2,0,ny-1.001);i,j=y.astype(int),x.astype(int);fy,fx=y-i,x-j
-        a,b,c,d=Z[i,j],Z[i,j+1],Z[i+1,j+1],Z[i+1,j];return np.maximum(np.where(fx>fy,a+(b-a)*fx+(c-b)*fy,a+(c-d)*fx+(d-a)*fy),np.where(fx+fy<1,a+(b-a)*fx+(d-a)*fy,c+(d-c)*(1-fx)+(b-c)*(1-fy))) # either diagonal: the exporter or engine picks one
+        x=np.clip((np.asarray(e)+8)*2,0,nx-1.001);y=np.clip((np.asarray(n)+8)*2,0,ny-1.001);i,j=y.astype(int),x.astype(int);fy,fx=y-i,x-j;hole=C[i,j]*(1-fy)*(1-fx)+C[i+1,j]*fy*(1-fx)+C[i,j+1]*(1-fy)*fx+C[i+1,j+1]*fy*fx<-.05 # the sheet is cut open over the canal
+        a,b,c,d=Z[i,j],Z[i,j+1],Z[i+1,j+1],Z[i+1,j];return np.where(hole,-1.5,np.maximum(np.where(fx>fy,a+(b-a)*fx+(c-b)*fy,a+(c-d)*fx+(d-a)*fy),np.where(fx+fy<1,a+(b-a)*fx+(d-a)*fy,c+(d-c)*(1-fx)+(b-c)*(1-fy)))) # either diagonal: the exporter or engine picks one
     return f
 def panes(G):
     """each band's glass is one eight-cornered box: returns centre line ends, bottom, top"""

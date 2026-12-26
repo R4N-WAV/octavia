@@ -3,7 +3,7 @@ import sys,os,json,math,copy,numpy as np
 A=os.path.dirname(os.path.abspath(__file__));sys.path.insert(0,A);import bpy,kit,windows,house_shapes as hs
 from kit import Part,rot
 R=os.environ.get('OCT_ART_ROOT') or os.path.dirname(os.path.dirname(os.path.dirname(A)));W=R+'/SourceArt/World';OUT=W+'/fbx';os.makedirs(OUT,exist_ok=True)
-T=np.load(W+'/town.npz');J=json.load(open(W+'/town.json'));O=8;FIT=windows.Fit(T['ground']);hs.Part=Part;kit.clear()
+T=np.load(W+'/town.npz');J=json.load(open(W+'/town.json'));O=8;FIT=windows.Fit(T['ground'],T['csdf']);hs.Part=Part;kit.clear()
 _b,_c,_d=hs.band,hs.chimney,hs.door
 def band(p,x0,x1,z,h,n,y=0,sill=True,room=0):
     k=FIT.k;b=FIT.next(z,h)
